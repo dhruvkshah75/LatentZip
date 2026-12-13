@@ -2,7 +2,7 @@
 
 A neural image codec: it turns a photo into a small `.lz` file and back, using neural networks instead of JPEG's hand-designed rules. The goal is files clearly smaller than JPEG, and roughly as small as WebP, at the same quality on the 24-image Kodak benchmark.
 
-**Status:** scaffolding only. Nothing works yet.
+**Status:** scaffolding only. Nothing works yet. See the [3-week build plan](docs/3-week-plan.md).
 
 ## Planned pieces
 
