@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "latentzip"
+version = "0.0.1"
+description = "A neural image codec with a learned hyperprior and a C++ range coder"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "torch",
+    "torchvision",
+    "numpy",
+    "pillow",
+    "pytorch-msssim",
+    "bjontegaard",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "compressai"]
+demo = ["gradio"]
+
+[project.scripts]
+latentzip = "latentzip.cli:main"
+
+[tool.setuptools]
+packages = ["latentzip"]
