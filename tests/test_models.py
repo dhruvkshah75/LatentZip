@@ -1,0 +1,27 @@
+import torch
+
+from latentzip.models import Autoencoder, round_ste
+
+
+def test_shapes_follow_the_spec_on_odd_sizes():
+    model = Autoencoder()
+    x = torch.rand(1, 3, 70, 100)  # not a multiple of 16 or 64: forces padding and cropping
+    out = model(x)
+    assert out["y_hat"].shape == (1, 192, 8, 8)  # padded to 128 x 128, then / 16
+    assert out["x_hat"].shape == x.shape
+
+
+def test_layer_parameter_counts_match_the_roadmap_table():
+    model = Autoencoder()
+    ga = [sum(p.numel() for p in m.parameters()) for m in model.g_a if isinstance(m, torch.nn.Conv2d)]
+    gs = [sum(p.numel() for p in m.parameters()) for m in model.g_s if isinstance(m, torch.nn.ConvTranspose2d)]
+    assert ga == [9_728, 409_728, 409_728, 614_592]
+    assert gs == [614_528, 409_728, 409_728, 9_603]
+
+
+def test_round_ste_rounds_forward_and_passes_gradient_back():
+    y = torch.tensor([-1.6, -0.4, 0.4, 2.5, 3.51], requires_grad=True)
+    y_hat = round_ste(y)
+    assert torch.equal(y_hat, torch.round(y.detach()))
+    y_hat.sum().backward()
+    assert torch.equal(y.grad, torch.ones_like(y))

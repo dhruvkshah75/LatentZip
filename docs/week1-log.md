@@ -8,8 +8,8 @@ What was built in Week 1 (Days 1–7 of [the 3-week plan](3-week-plan.md)), what
 | --- | --- | --- |
 | 1 | Setup, datasets, image ↔ tensor round trip | Done, except Kaggle |
 | 2 | Metrics and JPEG/WebP baselines | Done |
-| 3 | Validate the harness with CompressAI | Next |
-| 4 | Training crops and a plain autoencoder | Not started |
+| 3 | Training crops (CompressAI check dropped) | Done, except publishing the Kaggle dataset |
+| 4 | Plain autoencoder (g_a, g_s) | Done |
 | 5 | Factorized prior and rate-distortion loss | Not started |
 | 6 | Kaggle training workflow | Not started |
 | 7 | Mean-scale hyperprior code, gate M1 | Not started |
@@ -184,4 +184,45 @@ kaggle kernels status dhruvkshah75/latentzip-make-crops
 kaggle kernels list --mine
 kaggle kernels output dhruvkshah75/latentzip-make-crops -p /tmp/kaggle-log --file-pattern ".*\.log"
 ```
+
+## Day 4: plain autoencoder (g_a and g_s)
+
+### Model
+
+Code: [`latentzip/models.py`](../latentzip/models.py). Sizes follow the "How it works" tab of the roadmap: N = 128, M = 192.
+
+```
+x (3, H, W) --g_a--> y (192, H/16, W/16) --round (STE)--> y_hat --g_s--> x_hat (3, H, W)
+```
+
+- `g_a`: four 5×5 stride-2 convolutions, 3 → 128 → 128 → 128 → 192, ReLU between, none after the last.
+- `g_s`: four 5×5 stride-2 transposed convolutions (`output_padding=1`), 192 → 128 → 128 → 128 → 3, ReLU between, none after the last.
+- `round_ste(y) = y + (round(y) − y).detach()`: integers going forward, identity gradient going back. Used in training and testing, so the decoder only sees integer latents.
+- `pad_to(x, 64)`: replicate-pads bottom/right to a multiple of 64; `forward` crops `x_hat` back to the input size.
+- ReLU stands in for GDN / IGDN (marked `shortcut:` in the code) until `layers.py` exists. Parameters: 2,887,363 (the roadmap's 2.98M for g_a + g_s includes the 6 GDN layers, 16,512 each).
+- Loss is MSE only; no rate term yet.
+
+### Training
+
+[`scripts/train_ae.py`](../scripts/train_ae.py): Adam, lr 1e-4, batch 8, the 400 local crops, a 20-minute time budget on the RTX 3050 (about 3.5 s per epoch).
+
+```
+.venv/bin/python scripts/train_ae.py   # --crops data/crops_local --kodak data/kodak --minutes 20
+```
+
+Outputs (gitignored): `results/ae/epoch_NNN.png` (kodim23 after epochs 1–5 and every 25th), `results/ae_train.log`, `checkpoints/ae.pt`.
+
+| Epoch | Train MSE | Train PSNR |
+| --- | --- | --- |
+| 1 | 0.0936 | 10.29 dB |
+| 5 | 0.0199 | 17.01 dB |
+| 341 (20 min) | 0.00145 | 28.40 dB |
+
+**Kodak PSNR after 341 epochs: 27.83 dB** (mean of 24 per-image PSNRs, outputs rounded to 8 bits). Kodim23 goes from grey blobs at epoch 1 to visible edges at epoch 5 and a clear parrot by epoch 100, which meets the Day 4 "done when". At epoch 5 the colours are still grey; colour appears later.
+
+This is not a compression result: y_hat is 192 × 32 × 48 values with no entropy model, so there is no bpp yet.
+
+### Tests
+
+[`tests/test_models.py`](../tests/test_models.py): output shape equals input shape on a 70×100 image (padding and crop), per-layer parameter counts match the roadmap table, and `round_ste` rounds forward with gradient 1 backward. Result: 12 passed (3 new).
 

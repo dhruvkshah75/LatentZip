@@ -1,4 +1,4 @@
-"""Command-line entry point. compress / decompress / eval land on Day 16."""
+"""Command-line entry point (`latentzip`). Not implemented yet."""
 
 
 def main():

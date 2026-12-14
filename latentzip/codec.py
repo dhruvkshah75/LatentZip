@@ -1,4 +1,4 @@
-"""Image <-> tensor conversion. compress/decompress land here on Day 12."""
+"""Lossless conversion between image files and (1, 3, H, W) tensors in [0, 1]."""
 
 from pathlib import Path
 
