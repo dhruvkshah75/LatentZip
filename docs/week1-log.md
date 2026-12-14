@@ -168,13 +168,14 @@ Test: [`tests/test_make_crops.py`](../tests/test_make_crops.py) checks that each
 
 ### Kaggle crops
 
-Private Kaggle script [`dhruvkshah75/latentzip-make-crops`](https://www.kaggle.com/code/dhruvkshah75/latentzip-make-crops) embeds `make_crops.py` unchanged and runs it with `--per-image 50 --workers 4`. GPU, TPU and internet are all off: GPU quota used is 0 s.
+Private Kaggle script [`dhruvkshah75/latentzip-make-crops`](https://www.kaggle.com/code/dhruvkshah75/latentzip-make-crops) embeds `make_crops.py` unchanged, runs it with `--per-image 50 --workers 4` into `/tmp/crops`, then packs the crops into **one** file, `/kaggle/working/crops.zip` (`ZIP_STORED`: PNG is already compressed), and asserts the zip holds every crop. GPU, TPU and internet are all off: GPU quota used is 0 s.
 
 - Input: public dataset `soumikrakshit/div2k-high-resolution-images` (800 DIV2K train photos). It mounts at `/kaggle/input/datasets/soumikrakshit/div2k-high-resolution-images/DIV2K_train_HR/DIV2K_train_HR`. Note the `datasets/<owner>/` part, which is newer Kaggle's layout, so later scripts should search under `/kaggle/input` rather than hard-code a path.
-- Output: 40,000 crops in `/kaggle/working/crops`, about 4 GB.
-- Time: cropping took 293 s, but Kaggle then spent about 20–25 more minutes saving 40,000 separate files as notebook output. One archive file would save much faster if this is ever re-run.
+- Output (version 2): `crops.zip`, 40,000 crops named `0001_000.png` … `0800_049.png`, 4.26 GB. Cropping took 295 s and zipping 24 s.
+- Why one zip: version 1 wrote 40,000 loose PNGs. Kaggle took about 20–25 minutes to save them, and a dataset made from that output held only about 50 MB (about 500 crops). One file avoids that limit.
+- Reading it later: Python's `zipfile` opens crops straight from the zip, so nothing needs unpacking.
 
-Still to do by hand: on the notebook's **Output** tab, choose **New Dataset**, keep it private, then attach it to a fresh notebook and check the crops appear under `/kaggle/input`. That is the Day 3 "done when".
+Still to do by hand: delete the 50 MB dataset from version 1. Then, on the notebook's **Output** tab (version 2), choose **New Dataset**, keep it private, attach it to a fresh notebook, and check `crops.zip` appears under `/kaggle/input` at about 4.26 GB. That is the Day 3 "done when".
 
 Monitoring commands (Kaggle CLI, `pip install kaggle` and a token in `~/.kaggle/kaggle.json`):
 
