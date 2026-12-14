@@ -7,8 +7,8 @@ What was built in Week 1 (Days 1–7 of [the 3-week plan](3-week-plan.md)), what
 | Day | Topic | Status |
 | --- | --- | --- |
 | 1 | Setup, datasets, image ↔ tensor round trip | Done, except Kaggle |
-| 2 | Metrics and JPEG/WebP baselines | Next |
-| 3 | Validate the harness with CompressAI | Not started |
+| 2 | Metrics and JPEG/WebP baselines | Done |
+| 3 | Validate the harness with CompressAI | Next |
 | 4 | Training crops and a plain autoencoder | Not started |
 | 5 | Factorized prior and rate-distortion loss | Not started |
 | 6 | Kaggle training workflow | Not started |
@@ -78,3 +78,63 @@ One finding from testing: in float32, `k / 255 * 255` comes back exact for all 2
 ### Still open from Day 1
 
 - Kaggle account, phone verification, and a GPU notebook that prints `nvidia-smi` with 2× T4.
+
+## Day 2: metrics and JPEG/WebP baselines
+
+### Metrics
+
+Code: [`latentzip/metrics.py`](../latentzip/metrics.py), first worked out in [`notebooks/02_metrics_baselines.ipynb`](../notebooks/02_metrics_baselines.ipynb).
+
+| Function | What it computes | Details that matter |
+| --- | --- | --- |
+| `bpp(num_bytes, height, width)` | bits / pixels | Pixels, not pixels × 3: raw 8-bit RGB is 24 bpp. Bytes are the real encoded file, headers included. |
+| `psnr(x, y)` | −10·log10(MSE) for tensors in [0, 1] | MSE over all three RGB channels, computed in float64. Identical images return `inf`. |
+| `ms_ssim(x, y)` | `pytorch_msssim.ms_ssim(..., data_range=1.0)` | Library defaults: 11×11 Gaussian window (σ 1.5), 5 scales. Each side must exceed 160 px, so it fails on small crops. |
+| `bd_rate(rate_a, psnr_a, rate_t, psnr_t)` | Bjøntegaard-delta rate, percent | `bjontegaard` package, `method="cubic"`. Negative means the test codec needs fewer bits. Only the shared PSNR range counts. |
+
+Conventions fixed today, which every later comparison must follow:
+
+- A curve point is the mean of the 24 **per-image** PSNRs, not the PSNR of the mean MSE. CompressAI's published Kodak curves use this, and Day 3 checks against them.
+- Averaging per-image bpp equals total bits / total pixels here, because every Kodak image has 393,216 pixels.
+- MS-SSIM is stored raw and shown in dB, −10·log10(1 − MS-SSIM), only on plots.
+
+### Baselines
+
+[`scripts/baselines.py`](../scripts/baselines.py) encodes all 24 Kodak images with Pillow JPEG and WebP at quality 5, 10, …, 95 (912 encodes), decodes each from its in-memory bytes, and averages bpp, PSNR and MS-SSIM per setting. It takes about 55 s on the laptop CPU.
+
+```
+.venv/bin/python scripts/baselines.py   # --kodak data/kodak --out results
+```
+
+Outputs, in `results/` (gitignored, regenerate with the command above):
+
+- `baselines_kodak.csv`: columns `codec, quality, bpp, psnr, ms_ssim`, 38 rows.
+- `baselines_kodak.png`: PSNR–bpp and MS-SSIM(dB)–bpp, both codecs on each chart.
+
+Pillow defaults are kept on purpose: JPEG with 4:2:0 chroma subsampling and standard tables (`optimize=False`), WebP lossy with `method=4`. JPEG stops at 95 because Pillow advises against higher values.
+
+Selected points (Kodak mean):
+
+| Codec | Quality | bpp | PSNR (dB) | MS-SSIM |
+| --- | --- | --- | --- | --- |
+| JPEG | 5 | 0.221 | 23.85 | 0.8071 |
+| JPEG | 50 | 0.906 | 32.17 | 0.9769 |
+| JPEG | 95 | 3.392 | 40.56 | 0.9957 |
+| WebP | 5 | 0.234 | 28.33 | 0.9257 |
+| WebP | 50 | 0.722 | 33.24 | 0.9751 |
+| WebP | 95 | 2.928 | 41.76 | 0.9960 |
+
+**BD-rate (PSNR) of WebP vs JPEG: −35.38%.** For the same PSNR, WebP needs about 35% fewer bits. This meets the Day 2 "done when".
+
+The `bjontegaard` package warns that the PSNR overlap is 68% (it wants 75%). JPEG reaches down to 23.9 dB while WebP never drops below 28.3 dB, so the low end of JPEG has no WebP partner. The number covers the shared 28.3–40.6 dB range and is valid. The warning is left visible, not silenced.
+
+### Tests
+
+[`tests/test_metrics.py`](../tests/test_metrics.py), known-answer checks that also run on CI (no Kodak needed):
+
+1. Raw RGB is 24 bpp.
+2. PSNR of identical images is `inf`, and a constant error of 0.1 gives exactly 20 dB. The 0.1 tensor is float64, because float32 0.1 is not exactly 0.1 and misses 20 dB by about 1e-6.
+3. MS-SSIM of an image with itself is 1, and of a noisy copy is below 0.99. The test image is 192×256 to satisfy the 160 px rule.
+4. BD-rate of a curve against itself is 0%, and against the same curve at 80% of the bits is −20%.
+
+Result: 8 passed (4 new).
