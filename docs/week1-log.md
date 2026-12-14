@@ -94,7 +94,7 @@ Code: [`latentzip/metrics.py`](../latentzip/metrics.py), first worked out in [`n
 
 Conventions fixed today, which every later comparison must follow:
 
-- A curve point is the mean of the 24 **per-image** PSNRs, not the PSNR of the mean MSE. CompressAI's published Kodak curves use this, and Day 3 checks against them.
+- A curve point is the mean of the 24 **per-image** PSNRs, not the PSNR of the mean MSE. CompressAI's published Kodak curves use this. (The Day 3 check against them was dropped from the plan; see Day 3.)
 - Averaging per-image bpp equals total bits / total pixels here, because every Kodak image has 393,216 pixels.
 - MS-SSIM is stored raw and shown in dB, −10·log10(1 − MS-SSIM), only on plots.
 
@@ -142,3 +142,45 @@ Result: 8 passed (4 new).
 ### Commit
 
 `7076a3b` on main: "Add metrics and JPEG/WebP Kodak baselines (Day 2)".
+
+## Day 3: training crops
+
+Plan change: the CompressAI pretrained-model check was dropped. The measuring code is trusted on the Day 1–2 known-answer tests alone. Day 3 now makes the training crops.
+
+### Script
+
+[`scripts/make_crops.py`](../scripts/make_crops.py) cuts random 256×256 squares from every photo in a folder and saves them as PNG (lossless).
+
+```
+.venv/bin/python scripts/make_crops.py SRC OUT [--per-image 50] [--size 256] [--limit N] [--downsample] [--seed 0] [--workers 4]
+```
+
+- Names are `<photo>_<k>.png` (e.g. `0001_007.png`). Positions come from `random.Random(seed * 1_000_003 + photo_index)`, so a re-run makes the same crops with the same names, whatever order the workers finish in.
+- Old `*.png` files in `OUT` are deleted first, so re-runs replace crops and never pile up.
+- Photos smaller than the crop size are skipped. `--downsample` (halve with bicubic before cropping) exists but was not used.
+- Photos are split across CPU worker processes. No GPU is needed.
+
+Test: [`tests/test_make_crops.py`](../tests/test_make_crops.py) checks that each crop is an exact pixel window of its photo, that a too-small photo is skipped, and that a second run removes stale files and reproduces the same crops. Result: 9 passed (1 new).
+
+### Local crops
+
+`--limit 50 --per-image 8` on `data/DIV2K_train_HR` gives 400 crops, 42 MB (about 105 KB each), in `data/crops_local` (gitignored). It takes 2.5 s.
+
+### Kaggle crops
+
+Private Kaggle script [`dhruvkshah75/latentzip-make-crops`](https://www.kaggle.com/code/dhruvkshah75/latentzip-make-crops) embeds `make_crops.py` unchanged and runs it with `--per-image 50 --workers 4`. GPU, TPU and internet are all off: GPU quota used is 0 s.
+
+- Input: public dataset `soumikrakshit/div2k-high-resolution-images` (800 DIV2K train photos). It mounts at `/kaggle/input/datasets/soumikrakshit/div2k-high-resolution-images/DIV2K_train_HR/DIV2K_train_HR`. Note the `datasets/<owner>/` part, which is newer Kaggle's layout, so later scripts should search under `/kaggle/input` rather than hard-code a path.
+- Output: 40,000 crops in `/kaggle/working/crops`, about 4 GB.
+- Time: cropping took 293 s, but Kaggle then spent about 20–25 more minutes saving 40,000 separate files as notebook output. One archive file would save much faster if this is ever re-run.
+
+Still to do by hand: on the notebook's **Output** tab, choose **New Dataset**, keep it private, then attach it to a fresh notebook and check the crops appear under `/kaggle/input`. That is the Day 3 "done when".
+
+Monitoring commands (Kaggle CLI, `pip install kaggle` and a token in `~/.kaggle/kaggle.json`):
+
+```
+kaggle kernels status dhruvkshah75/latentzip-make-crops
+kaggle kernels list --mine
+kaggle kernels output dhruvkshah75/latentzip-make-crops -p /tmp/kaggle-log --file-pattern ".*\.log"
+```
+
