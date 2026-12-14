@@ -138,3 +138,7 @@ The `bjontegaard` package warns that the PSNR overlap is 68% (it wants 75%). JPE
 4. BD-rate of a curve against itself is 0%, and against the same curve at 80% of the bits is −20%.
 
 Result: 8 passed (4 new).
+
+### Commit
+
+`7076a3b` on main: "Add metrics and JPEG/WebP Kodak baselines (Day 2)".
