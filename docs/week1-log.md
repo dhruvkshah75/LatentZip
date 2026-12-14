@@ -226,3 +226,7 @@ This is not a compression result: y_hat is 192 × 32 × 48 values with no entrop
 
 [`tests/test_models.py`](../tests/test_models.py): output shape equals input shape on a 70×100 image (padding and crop), per-layer parameter counts match the roadmap table, and `round_ste` rounds forward with gradient 1 backward. Result: 12 passed (3 new).
 
+### Commit
+
+`edd54e1` on main: "Add plain autoencoder g_a/g_s with STE rounding (Day 4)".
+
