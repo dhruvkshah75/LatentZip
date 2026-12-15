@@ -1,0 +1,4 @@
+# Keep HTML (study notes, rendered explainers) out of GitHub's language bar.
+# Files stay in the repo and browsable; Linguist just doesn't count them.
+*.html linguist-detectable=false
+*.htm  linguist-detectable=false
