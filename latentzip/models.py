@@ -1,4 +1,4 @@
-"""The codec's two main networks: g_a (encoder) and g_s (decoder).
+"""The codec's networks: g_a (encoder), g_s (decoder), and the models built from them.
 
     x (3, H, W) --g_a--> y (M, H/16, W/16) --round--> y_hat --g_s--> x_hat (3, H, W)
 
@@ -6,13 +6,16 @@ y is rounded because the file can only store integers. Sizes follow the roadmap'
 "How it works" tab: N = 128, M = 192, four 5x5 stride-2 layers in each network.
 Inputs are padded to a multiple of 64 and the output is cropped back.
 
-`Autoencoder` trains on reconstruction error only; the rate term comes later.
+- `Autoencoder`: rounds with a straight-through gradient; trained on reconstruction error only.
+- `FactorizedPrior`: adds the entropy model between g_a and g_s, so the latent has a cost in
+  bits and the model can be trained on rate + distortion.
 """
 
 import torch
 import torch.nn.functional as F
 from torch import nn
 
+from latentzip.entropy import FactorizedDensity
 from latentzip.layers import GDN, IGDN
 
 N, M = 128, 192  # channels inside g_a / g_s, channels of the latent y
@@ -70,3 +73,28 @@ class Autoencoder(nn.Module):
         y_hat = round_ste(y)
         x_hat = self.g_s(y_hat)[..., :h, :w]  # crop the padding back off
         return {"x_hat": x_hat, "y_hat": y_hat}
+
+
+class FactorizedPrior(nn.Module):
+    """x -> pad -> g_a -> y -> entropy model -> y_hat -> g_s -> crop -> x_hat (Balle et al. 2018).
+
+    The entropy model gives y_hat (y plus noise in training, rounded y in eval) and the
+    probability of every value in it, from which the loss counts bits.
+
+    forward(x) takes (B, 3, H, W) in [0, 1], any size, and returns
+    {"x_hat": same shape as x, unclamped; "y_hat": the latent g_s decoded;
+     "likelihoods": p(y_hat), same shape as y_hat}.
+    """
+
+    def __init__(self, n: int = N, m: int = M):
+        super().__init__()
+        self.g_a = analysis_transform(n, m)
+        self.entropy = FactorizedDensity(m)
+        self.g_s = synthesis_transform(n, m)
+
+    def forward(self, x: torch.Tensor) -> dict:
+        h, w = x.shape[-2:]
+        y = self.g_a(pad_to(x))
+        y_hat, likelihoods = self.entropy(y)
+        x_hat = self.g_s(y_hat)[..., :h, :w]  # crop the padding back off
+        return {"x_hat": x_hat, "y_hat": y_hat, "likelihoods": likelihoods}

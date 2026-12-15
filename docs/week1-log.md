@@ -10,7 +10,7 @@ What was built in Week 1 (Days 1–7 of [the 3-week plan](3-week-plan.md)), what
 | 2 | Metrics and JPEG/WebP baselines | Done |
 | 3 | Training crops (CompressAI check dropped) | Done, except publishing the Kaggle dataset |
 | 4 | Plain autoencoder (g_a, g_s) | Done |
-| 5 | Factorized prior and rate-distortion loss | Not started |
+| 5 | GDN, factorized prior and rate-distortion loss | Done |
 | 6 | Kaggle training workflow | Not started |
 | 7 | Mean-scale hyperprior code, gate M1 | Not started |
 
@@ -229,4 +229,88 @@ This is not a compression result: y_hat is 192 × 32 × 48 values with no entrop
 ### Commit
 
 `edd54e1` on main: "Add plain autoencoder g_a/g_s with STE rounding (Day 4)".
+
+## Day 5: GDN, factorized prior and rate-distortion loss
+
+All four pieces from the plan are built and tested. The one-batch check passes: bpp falls from 4.05 to 0.68 in 50 steps.
+
+### GDN and IGDN
+
+Code: [`latentzip/layers.py`](../latentzip/layers.py). They replace the ReLUs in g_a and g_s.
+
+```
+GDN:  y_i = x_i / sqrt(beta_i + sum_j gamma_ij * x_j^2)
+IGDN: y_i = x_i * sqrt(beta_i + sum_j gamma_ij * x_j^2)
+```
+
+- Why: channels at one spot share the patch's strength (contrast). Dividing it out makes them closer to independent, which the factorized entropy model assumes.
+- The sum over channels is a 1×1 convolution of x² with weights gamma and bias beta.
+- beta and gamma stay valid by squaring raw parameters: `beta = beta_raw² + 1e-6` (> 0), `gamma = gamma_raw²` (≥ 0). Otherwise the square root could see a negative number or 0 and give NaN.
+- Starting values: beta ≈ 1, gamma = 0.1 on the diagonal and 1e-6 elsewhere. The 1e-6 (pedestal) keeps off-diagonal raw values non-zero, so their gradient (2 × raw) is non-zero and they can learn.
+- 16,512 parameters per layer (128 × 128 + 128). g_a now has 1,493,312 and g_s 1,493,123, matching the roadmap's ≈ 1.49M each.
+- A 1-minute run of `train_ae.py` with GDN reached 18.6 dB at epoch 5, against 17.0 dB with ReLU. Epochs take about 6 s instead of 3.5 s. The Day 4 ReLU checkpoint (`checkpoints/ae.pt`) no longer loads.
+
+### Factorized entropy model
+
+Code: [`latentzip/entropy.py`](../latentzip/entropy.py), class `FactorizedDensity` (Ballé et al. 2018, appendix 6.1).
+
+- One learned CDF per channel, shared by every position. The probability of integer k is `CDF(k + ½) − CDF(k − ½)`: the probability the value rounds to k. Bits = −log2 p.
+- Each CDF is a network 1 → 3 → 3 → 3 → 3 → 1 that can only rise from 0 to 1: weights through softplus (positive), a `tanh(a) · tanh(x)` bend per hidden layer (|tanh(a)| < 1 keeps it rising), and a final sigmoid.
+- Training adds uniform noise in [−½, ½) instead of rounding: rounding has slope 0, so no gradient would reach g_a; `y + noise` has slope 1. Eval mode rounds for real.
+- Tail precision: where both CDFs are close to 1, the difference is taken on the mirrored side (1 − CDF), so it does not round to 0 in float32.
+- Likelihoods are floored at 1e-9 (at most about 30 bits per value), with the gradient kept through the floor.
+- 58 parameters per channel (33 in H, 13 in b, 12 in a). The quantiles CompressAI adds for the range coder and aux loss are left for Day 6.
+
+### FactorizedPrior
+
+Code: [`latentzip/models.py`](../latentzip/models.py).
+
+```
+x -> pad -> g_a -> y -> entropy model -> y_hat -> g_s -> crop -> x_hat
+                              -> likelihoods (one per value of y_hat)
+```
+
+- Returns `x_hat`, `y_hat` and `likelihoods`. 2,997,571 parameters (g_a + g_s + 192 × 58).
+- Untrained, it rounds every latent value of kodim23 to 0 but still costs 4.05 bpp, because the starting curves are spread over about −10 to 10.
+- `round_ste` and the Day 4 `Autoencoder` are kept: Day 7 uses straight-through rounding for the decoder input.
+
+### Rate-distortion loss
+
+Code: [`latentzip/loss.py`](../latentzip/loss.py).
+
+```
+loss = bpp + lambda * 255^2 * MSE        bpp = sum(-log2 likelihoods) / (B * H * W)
+```
+
+The 255² follows CompressAI, so the plan's lambda values (0.0067, 0.013, 0.025) mean the same as in published results.
+
+### One-batch check
+
+[`scripts/overfit_batch.py`](../scripts/overfit_batch.py): 8 fixed local crops, lambda 0.013, 500 steps on the RTX 3050.
+
+```
+.venv/bin/python scripts/overfit_batch.py   # --lr 1e-4 --lr-entropy 1e-2
+```
+
+| Step | Loss | bpp | PSNR |
+| --- | --- | --- | --- |
+| 0 | 110.42 | 4.053 | 9.00 dB |
+| 50 | 15.09 | 0.682 | 17.68 dB |
+| 100 | 10.46 | 0.423 | 19.26 dB |
+| 500 | 5.49 | 0.373 | 22.18 dB |
+
+Learning-rate findings, which Day 6's `train.py` should reuse:
+
+- One learning rate of 1e-4 for everything: bpp only falls from 4.05 to 3.59 in 500 steps. The entropy curves move too slowly from their wide start.
+- One learning rate of 1e-3: g_a / g_s diverge within 50 steps (PSNR −91 dB).
+- 1e-4 for g_a / g_s and 1e-2 for the entropy model: bpp < 1 by step 50, as above.
+
+### Tests
+
+22 pass (10 new): [`tests/test_layers.py`](../tests/test_layers.py) (the worked contrast example, IGDN multiplies, parameter validity and gradients), [`tests/test_entropy.py`](../tests/test_entropy.py) (likelihoods sum to 1 over the integers, noise vs rounding, parameter count, learns a σ = 3 Gaussian to 3.637 bits against an entropy of 3.632), [`tests/test_models.py`](../tests/test_models.py) (network totals with GDN, FactorizedPrior shapes and rounding), [`tests/test_loss.py`](../tests/test_loss.py) (known-answer loss).
+
+### Commits
+
+- `6f80003`: GDN / IGDN in g_a and g_s.
+- `b25e7fc`: factorized entropy model.
 

@@ -1,6 +1,6 @@
 import torch
 
-from latentzip.models import Autoencoder, round_ste
+from latentzip.models import Autoencoder, FactorizedPrior, round_ste
 
 
 def test_shapes_follow_the_spec_on_odd_sizes():
@@ -31,3 +31,16 @@ def test_totals_with_gdn_match_the_roadmap():
     model = Autoencoder()
     assert sum(p.numel() for p in model.g_a.parameters()) == 1_493_312  # roadmap: g_a ~ 1.49M
     assert sum(p.numel() for p in model.g_s.parameters()) == 1_493_123  # roadmap: g_s ~ 1.49M
+
+
+def test_factorized_prior_shapes_rounding_and_size():
+    model = FactorizedPrior()
+    assert sum(p.numel() for p in model.parameters()) == 1_493_312 + 1_493_123 + 192 * 58
+    x = torch.rand(2, 3, 70, 100)
+    out = model(x)
+    assert out["x_hat"].shape == x.shape
+    assert out["y_hat"].shape == out["likelihoods"].shape == (2, 192, 8, 8)
+    assert not torch.equal(out["y_hat"], out["y_hat"].round())  # training: noise, not rounding
+    model.eval()
+    y_hat = model(x)["y_hat"]
+    assert torch.equal(y_hat, y_hat.round())  # eval: the integers a file would store
