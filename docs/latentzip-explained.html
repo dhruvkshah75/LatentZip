@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How LatentZip works: from pixels to a .lz file</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<style>
+:root{
+  --bg:#fbfaf7;--card:#ffffff;--ink:#1f1f1f;--muted:#5f5f5f;--line:#dcd8cf;--soft:#f1eee7;
+  --red:#e57373;--green:#81c784;--blue:#64b5f6;--orange:#e07b00;--orange-soft:#fde3c2;
+  --purple:#8a7cc4;--purple-soft:#e4deff;--yellow:#f2c94c;--yellow-soft:#fdf1c7;--teal:#1d9e75;--teal-soft:#d6f2e7;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#1b1b1a;--card:#242423;--ink:#ececea;--muted:#a9a8a3;--line:#3d3c39;--soft:#2d2c2a;
+  --orange-soft:#5a3a12;--purple-soft:#39335c;--yellow-soft:#4d4120;--teal-soft:#16392f;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:900px;margin:0 auto;padding:2rem 1.25rem 5rem}
+h1{font-size:30px;line-height:1.25;margin:0 0 .5rem}
+h2{font-size:23px;margin:3.2rem 0 .6rem;padding-top:1rem;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:1.6rem 0 .3rem}
+p{margin:.6rem 0}
+.lead{color:var(--muted);font-size:18px}
+.num{display:inline-block;min-width:1.6em;color:var(--orange);font-weight:600}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:var(--soft);padding:.05em .35em;border-radius:4px}
+table{border-collapse:collapse;width:100%;margin:.8rem 0;font-size:15.5px}
+th,td{border:1px solid var(--line);padding:.4rem .6rem;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:600}
+.term{font-weight:700}
+.viz{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;margin:1.1rem 0}
+.viz-title{font-size:14px;font-weight:600;color:var(--muted);text-transform:none;margin:0 0 .6rem}
+.note{background:var(--soft);border-left:4px solid var(--orange);padding:.6rem .9rem;margin:1rem 0;border-radius:0 8px 8px 0}
+.key{background:var(--teal-soft);border-left:4px solid var(--teal);padding:.6rem .9rem;margin:1rem 0;border-radius:0 8px 8px 0}
+.toc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.8rem 1.2rem;margin:1.5rem 0}
+.toc ol{margin:.3rem 0;padding-left:1.3rem;columns:2;column-gap:2rem;font-size:15.5px}
+.toc a{color:var(--ink)}
+button{font:inherit;font-size:14px;padding:.3rem .75rem;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer}
+button:hover{background:var(--soft)}
+button.on{background:var(--orange-soft);border-color:var(--orange)}
+select,input[type=range]{font:inherit;font-size:14px}
+.controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0 .8rem;font-size:14px}
+.controls label{color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.4rem 0}
+.box{border:1px solid var(--line);border-radius:8px;padding:.35rem .6rem;background:var(--card);font-size:14px;line-height:1.35;text-align:center}
+.box small{display:block;color:var(--muted);font-size:12px}
+.box.net{background:var(--purple-soft);border-color:var(--purple)}
+.box.prob{background:var(--teal-soft);border-color:var(--teal)}
+.box.data{background:var(--yellow-soft);border-color:#c9a227}
+.box.lossy{background:var(--orange-soft);border-color:var(--orange)}
+.arrow{color:var(--muted);font-size:18px}
+.legend{display:flex;flex-wrap:wrap;gap:.9rem;font-size:13px;color:var(--muted);margin-top:.5rem}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line)}
+.lg-net::before{background:var(--purple-soft)!important}.lg-prob::before{background:var(--teal-soft)!important}
+.lg-data::before{background:var(--yellow-soft)!important}.lg-lossy::before{background:var(--orange-soft)!important}
+.grid{display:inline-grid;gap:2px}
+.cell{width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:11px;border-radius:3px;font-variant-numeric:tabular-nums}
+.pad{outline:1px dashed var(--muted);outline-offset:-2px}
+.win{box-shadow:0 0 0 2px var(--orange) inset}
+.cur{box-shadow:0 0 0 3px var(--orange) inset}
+.conv-wrap{display:flex;flex-wrap:wrap;gap:1.2rem;align-items:flex-start}
+.conv-wrap h4{margin:0 0 .3rem;font-size:13px;color:var(--muted);font-weight:600}
+.calc{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:pre;line-height:1.5;background:var(--soft);padding:.5rem .7rem;border-radius:8px;min-width:250px}
+.pix{width:34px;height:34px;border-radius:3px;cursor:pointer;border:2px solid transparent}
+.pix.sel{border-color:var(--ink)}
+.bars{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:10px}
+.bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.bar div.b{width:38px;border-radius:4px 4px 0 0}
+.out{font-variant-numeric:tabular-nums;font-weight:600}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--ink)}
+.filebar{display:flex;height:46px;border-radius:8px;overflow:hidden;border:1px solid var(--line);font-size:12.5px}
+.filebar div{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 .3rem;line-height:1.2}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media (max-width:700px){.two{grid-template-columns:1fr}.toc ol{columns:1}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>How LatentZip works: from pixels to a <code>.lz</code> file</h1>
+<p class="lead">This page follows one photo through the whole codec: how the neural networks read it, how it is turned into a few whole numbers, how each number gets a price in bits, and how those numbers become a file. Every term is explained where it first appears, in <span class="term">bold</span>, and the same word is used for it everywhere after that.</p>
+<p><b>Running example:</b> one Kodak test photo, <b>768 pixels wide and 512 pixels tall</b>. All the sizes on this page are for this photo.</p>
+
+<nav class="toc">
+<b>Contents</b>
+<ol>
+<li><a href="#s1">The whole journey on one screen</a></li>
+<li><a href="#s2">An image is numbers</a></li>
+<li><a href="#s3">A neuron: the smallest unit</a></li>
+<li><a href="#s4">A filter sliding over the image</a></li>
+<li><a href="#s5">Many filters make many channels</a></li>
+<li><a href="#s6">The encoder: four layers</a></li>
+<li><a href="#s7">GDN: the per-position volume knob</a></li>
+<li><a href="#s8">The latent</a></li>
+<li><a href="#s9">Rounding: the only lossy step</a></li>
+<li><a href="#s10">Bits come from probabilities</a></li>
+<li><a href="#s11">Why one table per channel is not enough</a></li>
+<li><a href="#s12">The hyperprior: a summary sent first</a></li>
+<li><a href="#s13">Bell curves for every latent value</a></li>
+<li><a href="#s14">The range coder and the .lz file</a></li>
+<li><a href="#s15">Decompressing: the way back</a></li>
+<li><a href="#s16">Training: how all of this is learned</a></li>
+<li><a href="#s17">The finished project around the model</a></li>
+<li><a href="#s18">How the result is judged</a></li>
+<li><a href="#s19">Glossary</a></li>
+</ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. The whole journey on one screen</h2>
+<p>LatentZip has <b>four neural networks</b>, which change data, and <b>two probability models</b>, which only say how likely each number is so that it can be stored in few bits. The <b>range coder</b> is not a network: it is the program that writes the bits.</p>
+
+<div class="viz">
+<div class="viz-title">Compressing (the sender's side)</div>
+<div class="flow">
+  <div class="box data">Image <i>x</i><small>3 × 512 × 768</small></div><span class="arrow">→</span>
+  <div class="box net">Encoder <i>g<sub>a</sub></i><small>4 layers + GDN</small></div><span class="arrow">→</span>
+  <div class="box data">Latent <i>y</i><small>192 × 32 × 48</small></div><span class="arrow">→</span>
+  <div class="box lossy">Round<small>whole numbers</small></div><span class="arrow">→</span>
+  <div class="box prob">Bell-curve model<small>price each value</small></div><span class="arrow">→</span>
+  <div class="box">Range coder<small>writes bits</small></div><span class="arrow">→</span>
+  <div class="box data"><code>.lz</code> file</div>
+</div>
+<div class="viz-title" style="margin-top:.9rem">The side path that makes the prices good (the hyperprior)</div>
+<div class="flow">
+  <div class="box data">Latent <i>y</i></div><span class="arrow">→</span>
+  <div class="box net">Hyper-encoder <i>h<sub>a</sub></i></div><span class="arrow">→</span>
+  <div class="box data">Summary <i>z</i><small>128 × 8 × 12</small></div><span class="arrow">→</span>
+  <div class="box lossy">Round</div><span class="arrow">→</span>
+  <div class="box prob">Summary model<small>learned tables</small></div><span class="arrow">→</span>
+  <div class="box">written <b>first</b> in the file</div>
+</div>
+<div class="flow" style="margin-top:.4rem">
+  <div class="box data">Rounded summary</div><span class="arrow">→</span>
+  <div class="box net">Hyper-decoder <i>h<sub>s</sub></i></div><span class="arrow">→</span>
+  <div class="box data">Centre μ and spread σ<small>one pair for every value of <i>y</i></small></div><span class="arrow">→</span>
+  <div class="box prob">used by the bell-curve model</div>
+</div>
+<div class="viz-title" style="margin-top:.9rem">Decompressing (the receiver's side)</div>
+<div class="flow">
+  <div class="box data"><code>.lz</code> file</div><span class="arrow">→</span>
+  <div class="box">read summary</div><span class="arrow">→</span>
+  <div class="box net"><i>h<sub>s</sub></i> → μ, σ</div><span class="arrow">→</span>
+  <div class="box">read latent</div><span class="arrow">→</span>
+  <div class="box net">Decoder <i>g<sub>s</sub></i><small>4 layers + IGDN</small></div><span class="arrow">→</span>
+  <div class="box data">Rebuilt image <i>x̂</i></div>
+</div>
+<div class="legend"><span class="lg-net">neural network (learned)</span><span class="lg-prob">probability model</span><span class="lg-data">data</span><span class="lg-lossy">rounding (loses information)</span></div>
+</div>
+
+<table>
+<tr><th>Part</th><th>Job in one line</th></tr>
+<tr><td>Encoder <i>g<sub>a</sub></i></td><td>Turns the image into the latent: 192 numbers for each 16 × 16 patch</td></tr>
+<tr><td>Hyper-encoder <i>h<sub>a</sub></i></td><td>Turns the latent into a much smaller summary</td></tr>
+<tr><td>Summary probability model</td><td>Gives a probability for every summary value (one learned table per channel)</td></tr>
+<tr><td>Hyper-decoder <i>h<sub>s</sub></i></td><td>Turns the summary into a predicted centre and spread for every latent value</td></tr>
+<tr><td>Bell-curve probability model</td><td>Turns each centre and spread into a probability for that latent value</td></tr>
+<tr><td>Decoder <i>g<sub>s</sub></i></td><td>Turns the rounded latent back into an image</td></tr>
+</table>
+<p>The rest of the page explains each box from left to right. Section 17 shows which code file holds each part, and how the finished codec is used and judged.</p>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. An image is numbers</h2>
+<p>A <span class="term">pixel</span> is one dot of the image. A colour pixel has three numbers: how much <b>red</b>, <b>green</b> and <b>blue</b> it has, each from 0 (none) to 255 (full).</p>
+<p>So the photo is really <b>three grids of numbers</b>, each 512 rows × 768 columns: one grid of red values, one of green, one of blue. One such full grid is called a <span class="term">channel</span>. The photo has 3 channels.</p>
+
+<div class="viz">
+<div class="viz-title">Click any pixel of this tiny 6 × 6 "photo" to see its three numbers</div>
+<div style="display:flex;flex-wrap:wrap;gap:1.5rem;align-items:center">
+  <div id="pixgrid" class="grid" style="grid-template-columns:repeat(6,34px)"></div>
+  <div id="pixinfo" style="font-size:15px;min-width:260px"></div>
+</div>
+</div>
+
+<p>Before the network sees the photo, every number is divided by 255, so all values lie between 0 and 1 (small numbers make training more stable). PyTorch stores the photo as a <span class="term">tensor</span>, which is just a multi-dimensional array of numbers. Its shape is written <b>(B, C, H, W)</b>:</p>
+<table>
+<tr><th>Letter</th><th>Name</th><th>For our photo</th><th>Meaning</th></tr>
+<tr><td>B</td><td>batch</td><td>1</td><td>how many images are processed together (training uses several)</td></tr>
+<tr><td>C</td><td>channels</td><td>3</td><td>how many grids per image</td></tr>
+<tr><td>H</td><td>height</td><td>512</td><td>rows in each grid</td></tr>
+<tr><td>W</td><td>width</td><td>768</td><td>columns in each grid</td></tr>
+</table>
+<p>Total numbers in the photo:</p>
+$$3 \times 512 \times 768 = 1{,}179{,}648$$
+
+<!-- ============================================================ -->
+<h2 id="s3">3. A neuron: the smallest unit</h2>
+<p>A <span class="term">neuron</span> takes some input numbers and gives back one number, in three steps:</p>
+<ol>
+<li>Multiply each input by its own <span class="term">weight</span>.</li>
+<li>Add the results, then add one more number, the <span class="term">bias</span>.</li>
+<li>Pass the total through an <span class="term">activation function</span> (section 7).</li>
+</ol>
+$$\text{output} = f\left(w_1 x_1 + w_2 x_2 + w_3 x_3 + b\right)$$
+
+<div class="viz">
+<div class="viz-title">Move the inputs. Weights are fixed: w = (0.5, −1.0, 0.8), bias b = 0.1, activation = ReLU (negative becomes 0)</div>
+<div class="controls"><label>x₁</label><input id="n1" type="range" min="0" max="1" step="0.05" value="0.2"><span id="n1v" class="out"></span></div>
+<div class="controls"><label>x₂</label><input id="n2" type="range" min="0" max="1" step="0.05" value="0.5"><span id="n2v" class="out"></span></div>
+<div class="controls"><label>x₃</label><input id="n3" type="range" min="0" max="1" step="0.05" value="0.9"><span id="n3v" class="out"></span></div>
+<div id="nout" class="calc" style="white-space:normal"></div>
+</div>
+
+<table>
+<tr><th>Part</th><th>What it does</th><th>Intuitive idea</th></tr>
+<tr><td>Weights</td><td>Decide how much each input counts, and in which direction</td><td>A <b>template</b> of what the neuron looks for. A good match gives a big total</td></tr>
+<tr><td>Bias</td><td>Shifts the total up or down</td><td>A <b>threshold</b>: how strong a match must be before the neuron responds</td></tr>
+<tr><td>Activation</td><td>Bends the total</td><td>The "respond or not" step</td></tr>
+</table>
+<p>Weights and biases together are called <span class="term">parameters</span>. They start as small random numbers, and <b>training</b> changes them (section 16). They are the only things that training changes.</p>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. A filter sliding over the image</h2>
+<p>If every neuron read every number of the photo, each neuron would need 1,179,648 weights. That is far too many, and it is wasteful: whether there is an edge <i>here</i> depends only on the pixels <i>near here</i>.</p>
+<p>So a neuron reads only a small square. The set of weights for that square is called a <span class="term">filter</span>. (<span class="term">Kernel</span> is another name for exactly the same thing. This page says "filter".) In LatentZip a filter is 5 × 5. The demo below uses 3 × 3 so the numbers stay readable.</p>
+<ul>
+<li>A <span class="term">position</span> is one place where the filter sits on the image.</li>
+<li>The <span class="term">window</span> is the square of values under the filter at that position.</li>
+<li>At each position: multiply each window value by the filter value in the same place, add everything up, add the bias. The result is <b>one number</b>.</li>
+<li>The filter uses the <b>same weights at every position</b> (this is called <span class="term">weight sharing</span>). An edge detector is useful everywhere, so it is learned once.</li>
+<li>All the results, in order, form a new grid called a <span class="term">feature map</span>. It shows <b>where</b> the filter's pattern appears.</li>
+</ul>
+
+<div class="viz">
+<div class="viz-title">Convolution demo. The input has a dark left half (0.1) and a bright right half (0.9): a vertical edge</div>
+<div class="controls">
+  <label>Filter:</label>
+  <select id="cfilter"><option value="v">vertical edge</option><option value="h">horizontal edge</option><option value="b">blur (average)</option></select>
+  <label style="margin-left:.6rem">Stride:</label><button id="cs1" class="on">1</button><button id="cs2">2</button>
+  <label style="margin-left:.6rem">Padding:</label><button id="cp0" class="on">0</button><button id="cp1">1</button>
+</div>
+<div class="controls"><button id="cnext">Next position →</button><button id="call">Fill all positions</button><button id="creset">Reset</button><span id="csize" style="margin-left:.5rem"></span></div>
+<div class="conv-wrap">
+  <div><h4>Input (dashed cells = padding zeros)</h4><div id="cin" class="grid"></div></div>
+  <div><h4>Filter</h4><div id="cflt" class="grid"></div></div>
+  <div><h4>Feature map (output)</h4><div id="cout" class="grid"></div></div>
+</div>
+<div style="margin-top:.8rem"><h4 style="margin:0 0 .3rem;font-size:13px;color:var(--muted)">Calculation at the current position</h4><div id="ccalc" class="calc"></div></div>
+</div>
+
+<h3>Stride</h3>
+<p><span class="term">Stride</span> is how far the filter moves between positions. Stride 1 visits every column; stride 2 skips every second one, so the feature map is <b>half as wide and half as tall</b>. Try it in the demo. LatentZip uses stride 2 to shrink the grid.</p>
+<h3>Padding</h3>
+<p>A filter centred on an edge pixel would hang outside the image. <span class="term">Padding</span> adds a border of zeros so the filter fits there too. With a 5 × 5 filter, padding 2 is used. (This is different from the image padding in section 6, which makes the whole photo a multiple of 64.)</p>
+<h3>Output size</h3>
+<p>For height (width works the same way):</p>
+$$H_{\text{out}} = \left\lfloor \frac{H + 2 \cdot \text{padding} - \text{filter size}}{\text{stride}} \right\rfloor + 1$$
+<p>LatentZip's first layer: filter size 5, stride 2, padding 2, H = 512:</p>
+$$H_{\text{out}} = \left\lfloor \frac{512 + 4 - 5}{2} \right\rfloor + 1 = 256$$
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Many filters make many channels</h2>
+<p>Two rules connect filters and channels:</p>
+<div class="key"><b>Rule 1.</b> A filter always reads <b>all</b> input channels at once. In the first layer the input has 3 channels, so one filter covers a 5 × 5 square of red, green <i>and</i> blue: $$5 \times 5 \times 3 = 75 \text{ values, so 75 weights (+1 bias)}$$
+<b>Rule 2.</b> One filter makes one feature map, which is <b>one output channel</b>. A layer with 128 filters therefore outputs <b>128 channels</b>. The number of filters is a design choice (it is not caused by the grid shrinking).</div>
+
+<div class="viz">
+<div class="viz-title">Layer 1: 128 different filters, each reading all 3 input channels, each producing its own channel</div>
+<svg viewBox="0 0 840 250" width="100%" role="img" aria-label="Three input channels, 128 filters, 128 output channels">
+  <g>
+    <rect x="40" y="60" width="90" height="90" fill="#cddcf5" stroke="#888"/>
+    <rect x="30" y="70" width="90" height="90" fill="#cfe8d0" stroke="#888"/>
+    <rect x="20" y="80" width="90" height="90" fill="#f6cdc8" stroke="#888"/>
+    <rect x="20" y="80" width="30" height="30" fill="none" stroke="#e07b00" stroke-width="2.5"/>
+    <text x="75" y="200" text-anchor="middle" font-size="13">input: 3 channels</text>
+    <text x="75" y="218" text-anchor="middle" font-size="12" opacity=".7">512 × 768 each</text>
+  </g>
+  <g font-size="13">
+    <line x1="140" y1="115" x2="250" y2="55" stroke="#999"/><line x1="140" y1="115" x2="250" y2="105" stroke="#999"/>
+    <line x1="140" y1="115" x2="250" y2="155" stroke="#999"/><line x1="140" y1="115" x2="250" y2="215" stroke="#999"/>
+    <rect x="258" y="40" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="254" y="44" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="250" y="48" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/>
+    <text x="292" y="62">filter 1 (e.g. vertical edge)</text>
+    <rect x="258" y="90" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="254" y="94" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="250" y="98" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/>
+    <text x="292" y="112">filter 2 (e.g. horizontal edge)</text>
+    <rect x="258" y="140" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="254" y="144" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="250" y="148" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/>
+    <text x="292" y="162">filter 3 (e.g. red-to-green change)</text>
+    <text x="300" y="190" font-size="18" opacity=".6">⋮</text>
+    <rect x="258" y="200" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="254" y="204" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/><rect x="250" y="208" width="22" height="22" fill="#fde3c2" stroke="#e07b00"/>
+    <text x="292" y="222">filter 128</text>
+    <line x1="520" y1="57" x2="600" y2="57" stroke="#888" marker-end="url(#ah)"/><line x1="520" y1="107" x2="600" y2="107" stroke="#888" marker-end="url(#ah)"/>
+    <line x1="520" y1="157" x2="600" y2="157" stroke="#888" marker-end="url(#ah)"/><line x1="520" y1="217" x2="600" y2="217" stroke="#888" marker-end="url(#ah)"/>
+    <text x="560" y="49" text-anchor="middle" font-size="11" opacity=".7">slide</text>
+    <rect x="612" y="42" width="30" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="652" y="62">channel 1</text>
+    <rect x="612" y="92" width="30" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="652" y="112">channel 2</text>
+    <rect x="612" y="142" width="30" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="652" y="162">channel 3</text>
+    <rect x="612" y="202" width="30" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="652" y="222">channel 128</text>
+    <text x="700" y="246" text-anchor="middle" font-size="12" opacity=".7">output: 128 channels, 256 × 384 each</text>
+  </g>
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker></defs>
+</svg>
+</div>
+
+<p>In PyTorch this whole layer is one line, and all 128 filters are stored together in one weight tensor:</p>
+<pre class="calc" style="white-space:pre-wrap">nn.Conv2d(3, 128, kernel_size=5, stride=2, padding=2)
+weight shape: (128, 3, 5, 5)   = 128 filters, each 3 channels deep, 5 × 5
+bias shape:   (128,)           = one bias per filter</pre>
+$$\text{parameters} = 128 \times (75 + 1) = 9{,}728$$
+
+<h3>What the numbers in a channel mean</h3>
+<p>Each of the 128 filters is a small grid of learned weights (5 × 5 × 3 in layer 1). You can think of it as a little <b>pattern</b>. At every position, the filter multiplies its weights with the values under it and adds everything up. The one number it gets answers one question:</p>
+<div class="key"><b>"How much does the area here look like my pattern?"</b>
+<ul style="margin:.4rem 0 0">
+<li><b>Large positive number:</b> very much like my pattern.</li>
+<li><b>Large negative number:</b> very much like the <b>opposite</b> of my pattern (for an edge filter: the same edge, with dark and light swapped).</li>
+<li><b>Near zero:</b> nothing like my pattern here, or nothing in this area at all.</li>
+</ul></div>
+
+<h3>Why multiplying and adding measures "how alike"</h3>
+<p>Look at the weights of a vertical-edge filter: <b>−1</b> in the left column, <b>0</b> in the middle, <b>+1</b> in the right column. The weights say:</p>
+<ul>
+<li><b>Positive weight</b> = "I expect it to be <i>bright</i> here". A bright value there adds to the total.</li>
+<li><b>Negative weight</b> = "I expect it to be <i>dark</i> here". A bright value there subtracts from the total.</li>
+<li><b>Zero weight</b> = "I don't care what is here".</li>
+</ul>
+<p>So the total is large only when the brightness falls where the weights are positive and the darkness where they are negative. In a flat area, the positive and negative parts cancel out to 0. Try it:</p>
+
+<div class="viz">
+<div class="viz-title">One vertical-edge filter (3 × 3 for readability) scoring different areas of an image</div>
+<div class="controls" id="pmbtns"></div>
+<div class="conv-wrap">
+  <div><h4>Area under the filter</h4><div id="pmpatch" class="grid" style="grid-template-columns:repeat(3,38px)"></div></div>
+  <div><h4>Filter weights</h4><div id="pmfilt" class="grid" style="grid-template-columns:repeat(3,38px)"></div></div>
+  <div><h4>Value × weight</h4><div id="pmprod" class="grid" style="grid-template-columns:repeat(3,46px)"></div></div>
+  <div style="min-width:230px"><h4>Score (sum of the products)</h4><div id="pmscore" style="font-size:26px;font-weight:700"></div>
+    <svg viewBox="0 0 230 40" width="230" height="40" id="pmscale"></svg>
+    <div id="pmverdict" style="font-size:15px"></div></div>
+</div>
+</div>
+
+<p>Two things to notice in the demo:</p>
+<ul>
+<li><b>The filter is picky.</b> The horizontal edge scores 0, even though it is an edge. This filter only answers its own question. Another filter, with its weights turned sideways, answers the question about horizontal edges.</li>
+<li><b>The score also grows with contrast.</b> The faint edge scores 0.6 and the sharp edge 2.4: same pattern, different strength. So the number mixes two things: <i>which pattern</i> and <i>how strong</i>. Every channel carries that strength, which is exactly the repetition that GDN removes (section 7).</li>
+</ul>
+<p>The <b>bias</b> is then added to the score. It shifts the threshold: how big a score must be before it counts. In LatentZip, GDN comes after the score and <b>keeps the sign</b>, so "opposite of my pattern" (negative) is kept as useful information. (A ReLU would set every negative score to 0 and throw that answer away.)</p>
+
+<h3>From one number to a whole channel</h3>
+<p>The filter answers its question at <b>every position</b>. All the answers, laid out on the grid, form that filter's channel (its feature map). So <b>one channel is a map of where one pattern appears</b>: large numbers where the pattern is, near zero elsewhere. In the convolution demo of section 4 (with padding 0), the vertical-edge filter's feature map is non-zero only along the edge, and zero over the flat dark and flat bright areas. (With padding 1, the zeros added at the border also look like edges, so the border lights up too.)</p>
+
+<h3>All 128 channels together</h3>
+<p>The layer has 128 filters, so it asks <b>128 different questions at every position</b>. At one position, the 128 answers together describe that small area of the image. An illustration (made-up numbers):</p>
+<table style="max-width:520px">
+<tr><th>Channel (filter's question)</th><th>Answer at one position</th><th>Meaning</th></tr>
+<tr><td>1: vertical edge, dark → bright?</td><td>2.1</td><td>yes, strongly</td></tr>
+<tr><td>2: horizontal edge?</td><td>0.0</td><td>no</td></tr>
+<tr><td>3: red turning into green?</td><td>−0.6</td><td>a little of the opposite: green turning into red</td></tr>
+<tr><td>4: fine stripes?</td><td>0.1</td><td>almost none</td></tr>
+<tr><td>… 124 more questions …</td><td>…</td><td>…</td></tr>
+</table>
+<p>So after layer 1, the image is no longer described by "red, green, blue" at each pixel. It is described by "how much of each of 128 patterns" at each position.</p>
+
+<h3>Deeper layers: questions about the answers</h3>
+<p>A layer-2 filter reads a 5 × 5 area of <b>all 128 answer maps</b> from layer 1 (5 × 5 × 128 = 3,200 weights). So it asks questions about the answers, for example: "a strong vertical-edge answer here <i>and</i> a strong horizontal-edge answer just below it?" That is a corner. Layer 3 asks questions about layer-2 answers, and so on. Each layer's patterns are combinations of the previous layer's patterns, covering a larger area of the photo.</p>
+<p>At the end, the latent's <b>192 channels are 192 answers for each 16 × 16 patch</b> (section 8). Those answers are what gets rounded and stored.</p>
+
+<h3>Who chooses the patterns?</h3>
+<p>Nobody chooses them by hand. Before training the weights are random, so every filter asks a random, useless question. <b>Training</b> changes the weights until the 128 questions (and the 192 at the end) are the ones that best describe images in few bits. In trained models, the first-layer filters usually look like edge and colour-change detectors. Deeper filters are combinations that often have no simple name, and that's fine. "Vertical edge" and "corner" are just helpful ways to picture them.</p>
+
+<div class="note"><b>The same weights work for any image size.</b> The weight shape (128, 3, 5, 5) contains no image height or width. A bigger image just has more positions, so the feature map is bigger. That is why one trained model handles 256 × 256 training crops and the 768 × 512 Kodak photos.</div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. The encoder: four layers</h2>
+<p>A <span class="term">layer</span> here means one convolution (many filters) followed by an activation. The encoder <i>g<sub>a</sub></i> stacks four of them. Each one halves the grid (stride 2). The number of channels is chosen: 128 inside (called <span class="term">N</span>) and 192 at the end (called <span class="term">M</span>).</p>
+<p><b>Image padding first:</b> the full codec halves the size six times (four in <i>g<sub>a</sub></i>, two more in <i>h<sub>a</sub></i>), so height and width must divide by 2<sup>6</sup> = 64. 512 and 768 already do. A 500 × 700 photo would be padded to 512 × 704 by repeating its edge pixels; the padding is cut off again at the very end.</p>
+
+<div class="viz">
+<div class="viz-title">Grid size (square size) and number of channels (stack depth) after each layer</div>
+<svg id="encsvg" viewBox="0 0 840 260" width="100%" role="img" aria-label="Shapes through the encoder"></svg>
+</div>
+
+<table>
+<tr><th>After</th><th>Shape (C × H × W)</th><th>How many numbers</th><th>Patch each position stands for</th></tr>
+<tr><td>Input image</td><td>3 × 512 × 768</td><td>1.18 million</td><td>1 × 1 pixel</td></tr>
+<tr><td>Layer 1: conv 3 → 128, then GDN</td><td>128 × 256 × 384</td><td>12.6 million</td><td>2 × 2 pixels</td></tr>
+<tr><td>Layer 2: conv 128 → 128, then GDN</td><td>128 × 128 × 192</td><td>3.1 million</td><td>4 × 4 pixels</td></tr>
+<tr><td>Layer 3: conv 128 → 128, then GDN</td><td>128 × 64 × 96</td><td>0.79 million</td><td>8 × 8 pixels</td></tr>
+<tr><td>Layer 4: conv 128 → 192 (no activation)</td><td><b>192 × 32 × 48 = latent <i>y</i></b></td><td>0.29 million</td><td>16 × 16 pixels</td></tr>
+</table>
+
+<p>From layer 2 onwards, every filter reads a 5 × 5 square through <b>all 128 channels</b> of the layer before: 5 × 5 × 128 = 3,200 weights per filter. So deeper layers find <b>patterns made of patterns</b>: edges (layer 1) → corners and simple textures (layer 2) → larger structures. The area of the original photo that one value depends on (its <span class="term">receptive field</span>) grows from 5 × 5 to 61 × 61 pixels.</p>
+<div class="key"><b>Patch vs receptive field: two different sizes, both correct.</b> After layer 4, the positions are 16 pixels apart, so each one <b>stands for</b> one 16 × 16 patch (the patches tile the photo without overlapping). But the windows overlap at every layer, so the numbers at that position are <b>computed from</b> a 61 × 61 area centred on the patch, about 22 pixels past it on every side:
+$$5 \rightarrow 5 + 4 \cdot 2 = 13 \rightarrow 13 + 4 \cdot 4 = 29 \rightarrow 29 + 4 \cdot 8 = 61$$
+The patch says <i>what is described and where</i>; the receptive field says <i>what the description was worked out from</i>. The extra surroundings help neighbouring patches fit together smoothly.</div>
+
+<h3>Why four layers, and why 128 → 128 → 128 → 192</h3>
+<p>Every layer makes <b>new</b> channels. Layer 2's 128 channels are 128 new patterns built from layer 1's answers, not the same 128 again. Only the count stays the same.</p>
+<ul>
+<li><b>Patterns of patterns.</b> One layer can only find simple patterns in its 5 × 5 window. Each further layer combines the previous answers: edges → corners and textures → larger shapes. This needs the activation (GDN) between layers; without it, stacked layers would collapse into one.</li>
+<li><b>A bigger view at each step.</b> Each layer halves the grid, so one position stands for a bigger area: 2 × 2 pixels after layer 1, then 4 × 4, 8 × 8, and 16 × 16 after layer 4. That is what lets the deeper layers find bigger patterns.</li>
+<li><b>Small steps beat one big step.</b> Shrinking 16× in one go would need one huge filter: a single multiply-and-add, one level of patterns, no activation in between. Four small layers are cheaper and can describe far more.</li>
+<li><b>Why 128 stays the same.</b> 128 (called N) is a chosen working width: enough channels for the patterns at each level, at a sensible cost. A 128 → 128 layer has \(5 \times 5 \times 128 \times 128 \approx 410{,}000\) weights; 256 channels would make it about 4× bigger. Compression models work well with a fixed width.</li>
+<li><b>Why 192 at the end.</b> Layer 4 makes the latent, which is what gets stored. Each latent position must describe a whole 16 × 16 patch (\(16 \times 16 \times 3 = 768\) pixel values), and 192 numbers (called M) is the published choice for this design. At lower quality many of the 192 channels end up almost always 0, so they cost almost nothing.</li>
+</ul>
+
+<h3>When the grid shrinks, is information lost?</h3>
+<p>Mostly not, for four reasons:</p>
+<ol>
+<li><b>Layer 1 first expands the data</b> (1.18 million → 12.6 million numbers). The later layers pack it back down.</li>
+<li><b>Images are very repetitive.</b> Neighbouring values are usually similar, so 2 × 2 values can often be described by fewer numbers.</li>
+<li><b>The windows overlap.</b> The filter is 5 wide but moves 2 at a time, so every value is read by several positions. Nothing is skipped; it is combined.</li>
+<li><b>Position detail moves into the channels.</b> One filter can respond to "edge in the left half of my window", another to "edge in the right half". The grid gets coarser, but the channels remember where things are.</li>
+</ol>
+<p>The weights are not told to do this. <b>Training forces it</b>: if a layer throws away something the decoder needs, the rebuilt image gets worse, and the training signal changes the weights to keep it (section 16).</p>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. GDN: the per-position volume knob</h2>
+<p>Between the encoder's layers sits an activation function. A simple one is <span class="term">ReLU</span>: it turns every negative value into 0 and keeps positive values. ReLU looks at <b>one value at a time</b>. LatentZip uses <span class="term">GDN</span> (generalised divisive normalisation) instead, which looks at <b>all channels at one position together</b>.</p>
+
+<h3>The problem GDN solves</h3>
+<p>At a sharp, high-contrast spot of the photo, almost all channels give big numbers. At a soft spot, they all give small numbers. So every channel repeats the same piece of information: <i>"how strong is this spot?"</i> Storing that again in every channel wastes bits.</p>
+
+<h3>What GDN does</h3>
+<p>At each position it measures the combined strength of all channels and divides every channel by it:</p>
+$$z_i = \frac{x_i}{\sqrt{\beta_i + \sum_j \gamma_{ij}\, x_j^2}}$$
+<p>\(x_i\) is channel \(i\)'s value at this position, \(z_i\) is the output. \(\beta\) (one per channel) and \(\gamma\) (one per pair of channels) are learned parameters, kept positive.</p>
+
+<div class="viz">
+<div class="viz-title">Same pattern (channel 1 = 2 × channel 2 = 4 × channel 3), changing strength. Here β = 1 and every γ = 1 for simplicity</div>
+<div class="controls"><label>Strength of the spot</label><input id="gs" type="range" min="0.5" max="12" step="0.5" value="2"><span id="gsv" class="out"></span></div>
+<div class="two">
+  <div><div class="viz-title">Before GDN (x)</div><div id="gbefore" class="bars"></div></div>
+  <div><div class="viz-title">After GDN (z)</div><div id="gafter" class="bars"></div></div>
+</div>
+<div class="viz-title" style="margin-top:.8rem">Channel 1 before (grey line) and after GDN (orange line), for every strength</div>
+<svg id="gcurve" viewBox="0 0 640 200" width="100%" role="img" aria-label="GDN squeezes large values"></svg>
+</div>
+
+<table>
+<tr><th>Spot</th><th>Before GDN</th><th>After GDN</th></tr>
+<tr><td>Soft edge</td><td>(2, 1, 0.5)</td><td>(0.80, 0.40, 0.20)</td></tr>
+<tr><td>Sharp edge</td><td>(8, 4, 2)</td><td>(0.87, 0.43, 0.22)</td></tr>
+</table>
+<p>Read the orange curve above from left to right. It shows the two ways GDN treats a spot:</p>
+<ul>
+<li><b>Weak spot</b> (left part of the curve): the combined strength is small compared with β, so the values are divided by about \(\sqrt{\beta}\) and pass through almost unchanged.</li>
+<li><b>Strong spot</b> (right part): the output approaches a ceiling. Doubling the strength barely changes it. Large differences in strength become small differences. It works like a sound limiter: quiet sounds pass, loud sounds are turned down.</li>
+</ul>
+<p>Three points that are easy to get wrong:</p>
+<ul>
+<li><b>It does not force values into 0 to 1.</b> Signs are kept (values can be negative), and with learned β and γ the ceiling can be above 1. In the example it happens to be 0.87.</li>
+<li><b>The strength is shrunk, not deleted.</b> The curve still rises a tiny bit, so different strengths still give different outputs (0.80 vs 0.87). The numbers are 32-bit floats, so that small gap is still visible to the next layer. Before rounding, the encoder's last convolution (it comes after the last GDN) can scale values up, e.g. 0.80 → 8.0 and 0.87 → 8.7, which round to 8 and 9. β and γ are learned, so training decides how much of the strength is worth keeping.</li>
+<li><b>The decoder undoes it.</b> <span class="term">IGDN</span> (inverse GDN) in the decoder <i>multiplies</i> by the same kind of strength term, putting the strength back.</li>
+</ul>
+<h3>Two different reasons to look across channels</h3>
+<p>Both the filters and GDN look across channels, but for different reasons. Only the second one is GDN.</p>
+<table>
+<tr><th></th><th>Filter (convolution)</th><th>GDN</th></tr>
+<tr><td>Looks at</td><td>a 5 × 5 area, through all input channels</td><td>one single position, across all channels</td></tr>
+<tr><td>Why</td><td>to <b>find</b> patterns. Many patterns only show up when channels are combined: "red turning into green" needs R and G; a "corner" needs the vertical-edge and horizontal-edge channels</td><td>to <b>clean up</b>: divide out the strength that all the answers share</td></tr>
+<tr><td>Output</td><td>new channels</td><td>the same channels, rescaled</td></tr>
+</table>
+
+<h3>What the channels share: contrast</h3>
+<p>Each channel is a different pattern, and we can't name most of them, even after training. GDN doesn't need to know them. What they all share is the <b>contrast</b> of the area: a filter's answer is a multiply-and-add, so if the area becomes 4 times more contrasty, every product gets 4 times bigger, and <b>every</b> channel's answer becomes 4 times bigger, whatever its pattern.</p>
+<p>Think of the answers at one position as <b>one arrow</b> (a list of numbers is an arrow, with one axis per channel):</p>
+<ul>
+<li>The arrow's <b>direction</b> (the ratios between the answers) holds <b>which patterns</b> are there, and in what mix.</li>
+<li>The arrow's <b>length</b> (the overall size of all answers together) holds <b>how strong</b> the area is: its contrast.</li>
+</ul>
+<p>GDN divides every channel by the <b>same</b> number, which grows with the arrow's length. So it <b>shrinks the length and keeps the direction</b>. Example with 2 channels (β = 1, γ = 1):</p>
+
+<div class="viz">
+<div class="viz-title">Same pattern (same direction), 4× contrast (4× length). Left: before GDN. Right: after GDN</div>
+<svg viewBox="0 0 760 210" width="100%" role="img" aria-label="GDN shrinks the arrow length and keeps its direction">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+  <g font-size="12">
+    <text x="190" y="18" text-anchor="middle" font-weight="600" font-size="13">before GDN</text>
+    <line x1="40" y1="50" x2="340" y2="50" stroke="#bbb"/><line x1="40" y1="30" x2="40" y2="190" stroke="#bbb"/>
+    <text x="345" y="54">channel 1 →</text><text x="46" y="200">channel 2 ↓ (negative)</text>
+    <line x1="40" y1="50" x2="280" y2="146" stroke="#8a7cc4" stroke-width="3" marker-end="url(#ah2)"/>
+    <line x1="40" y1="50" x2="100" y2="74" stroke="#e07b00" stroke-width="3" marker-end="url(#ah2)"/>
+    <text x="108" y="64" fill="#e07b00">faint (0.5, −0.2), length 0.54</text>
+    <text x="196" y="160" fill="#8a7cc4">strong (2.0, −0.8), length 2.15</text>
+  </g>
+  <g font-size="12" transform="translate(400,0)">
+    <text x="170" y="18" text-anchor="middle" font-weight="600" font-size="13">after GDN</text>
+    <line x1="40" y1="50" x2="330" y2="50" stroke="#bbb"/><line x1="40" y1="30" x2="40" y2="190" stroke="#bbb"/>
+    <line x1="40" y1="50" x2="141" y2="90.8" stroke="#8a7cc4" stroke-width="3" marker-end="url(#ah2)"/>
+    <line x1="40" y1="50" x2="92.8" y2="71.6" stroke="#e07b00" stroke-width="3" marker-end="url(#ah2)"/>
+    <text x="150" y="104" fill="#8a7cc4">(0.84, −0.34), length 0.91</text>
+    <text x="100" y="62" fill="#e07b00">(0.44, −0.18), length 0.47</text>
+    <text x="40" y="140" opacity=".75">direction unchanged (ratio −0.4 in both)</text>
+    <text x="40" y="158" opacity=".75">a 4× length difference became about 2×</text>
+  </g>
+</svg>
+</div>
+
+<h3>How the decoder gets the strength back</h3>
+<p>The decoder never sees the original values, so it can't simply multiply by "the number GDN divided by". It doesn't need to: the squeeze is <b>one-to-one</b> (a bigger input always gives a bigger output), so the original length can be calculated from the squeezed one. In the example, GDN turns a length \(L\) into</p>
+$$\ell = \frac{L}{\sqrt{1 + L^2}}$$
+<p>and the way back uses only the output:</p>
+$$L = \frac{\ell}{\sqrt{1 - \ell^2}}$$
+<p>For the strong arrow, \(\ell = 0.907\) gives back \(L = 2.15\) exactly. In the real model, <b>IGDN</b> is the decoder's own layer with its <b>own learned β and γ</b>: it multiplies by a term computed from its own input, and training tunes it to undo the squeeze. Information is lost only where a squeezed difference became too small to survive <b>rounding</b>, and λ decides how much of that is acceptable.</p>
+
+<div class="key"><b>Why it saves bits:</b> after GDN, the same pattern gives almost the same numbers wherever it appears, so each channel's values vary less and are easier to predict. Easier to predict means higher probabilities, and higher probabilities mean fewer bits (section 10).</div>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. The latent</h2>
+<p>The encoder's output is called the <span class="term">latent</span>, written <i>y</i>. Its shape is <b>(192, 32, 48)</b>. Five words describe it. Each has exactly one meaning on this page:</p>
+<table>
+<tr><th>Word</th><th>What it is</th><th>Lives in</th><th>How many</th></tr>
+<tr><td><span class="term">Patch</span></td><td>A 16 × 16 square of pixels of the photo</td><td>the <b>photo</b></td><td>32 × 48 = 1,536 patches</td></tr>
+<tr><td><span class="term">Latent position</span></td><td>One cell (row, column) of the latent grid. Each latent position belongs to exactly one patch: position (row <i>r</i>, column <i>c</i>) ↔ the patch covering pixel rows \(16r\) to \(16r + 15\) and columns \(16c\) to \(16c + 15\)</td><td>the <b>latent</b></td><td>1,536 positions, one per patch</td></tr>
+<tr><td><span class="term">Latent value</span></td><td>One single number: one channel, at one position</td><td>the latent</td><td>294,912 in total</td></tr>
+<tr><td><span class="term">Latent channel</span></td><td>One 32 × 48 grid of latent values: how much of <b>one</b> pattern is in <b>every</b> patch</td><td>the latent</td><td>192 channels, 1,536 values each</td></tr>
+<tr><td><span class="term">Latent</span> <i>y</i></td><td>All of it together: 192 channels × 1,536 positions</td><td>the latent</td><td>294,912 values</td></tr>
+</table>
+<p>So the patch is the <b>piece of the photo</b>, and its latent position is <b>where its description sits</b>. The description is the 192 latent values at that position, one from each channel. Read the latent in two directions:</p>
+<ul>
+<li><b>Through the channels at one position:</b> 192 values = the full description of <b>one patch</b> (which patterns, how much).</li>
+<li><b>Across the positions in one channel:</b> 1,536 values = a map of <b>one pattern</b> over all patches (where it appears).</li>
+</ul>
+$$192 \times 32 \times 48 = 294{,}912 \text{ latent values}$$
+
+<div class="viz">
+<div class="viz-title">Click a patch of the photo, or pick a channel. Left: the photo cut into 32 × 48 patches. Right: the latent, 192 channels deep</div>
+<div class="controls"><label>Channel:</label><input id="lzch" type="range" min="1" max="192" step="1" value="37"><span id="lzchv" class="out"></span><button id="lzmode">Show this channel's map</button></div>
+<div class="two" style="align-items:start">
+  <div><canvas id="lzimg" width="384" height="256" style="width:100%;max-width:384px;border-radius:6px;cursor:pointer;border:1px solid var(--line)"></canvas></div>
+  <div><svg id="lzlat" viewBox="0 0 380 260" width="100%" role="img" aria-label="Latent block with one position or one channel highlighted"></svg></div>
+</div>
+<div id="lzinfo" class="calc" style="white-space:normal;margin-top:.6rem"></div>
+</div>
+
+<div class="note"><b>Patch vs what the values are computed from.</b> A latent position <b>stands for</b> its own 16 × 16 patch: that is where its description belongs, and the patches tile the photo without overlapping. Its 192 values are <b>computed from</b> a larger 61 × 61 area centred on that patch (its receptive field, section 6). The patch is the "where"; the receptive field is the "worked out from".</div>
+<p>The same idea one level up: each position of the summary <i>z</i> (section 12) stands for a 64 × 64-pixel patch, which is 4 × 4 latent positions.</p>
+<p>The 128-channel results inside the encoder are temporary steps. Only <i>y</i> leaves the encoder.</p>
+
+<h3>What the 192 latent values of one patch say</h3>
+<ul>
+<li><b>Large positive:</b> that pattern is strongly present in the patch.</li>
+<li><b>Near 0:</b> that pattern is not there. Most numbers are like this, which is why they are cheap.</li>
+<li><b>Large negative:</b> the opposite of that pattern is there (e.g. the same edge with dark and light swapped).</li>
+</ul>
+<p>The patch is described by <b>all 192 together</b>, as a mix: "a lot of pattern 12, a little of pattern 80, the opposite of pattern 5, nothing of the other 189". Each number was worked out from a 61 × 61 area around its patch (section 6), and the decoder's building blocks overlap neighbouring patches, so the rebuilt patches blend smoothly with no visible block edges.</p>
+
+<h3>Where a pattern is stored: weights vs file</h3>
+<table>
+<tr><th></th><th>What each pattern looks like</th><th>Where and how much each pattern appears in <i>this</i> photo</th></tr>
+<tr><td>Stored in</td><td>the <b>weights</b> (encoder filters find it, decoder filters paint it)</td><td>the <b>latent</b>: 192 numbers per patch, rounded</td></tr>
+<tr><td>Saved where</td><td>the trained model file, once (about 20 MB per quality level), shared by sender and receiver</td><td>the <code>.lz</code> file, one per photo</td></tr>
+<tr><td>Like</td><td>a cookbook: how every dish is made</td><td>an order slip: which dishes, how many</td></tr>
+</table>
+<p>The encoder and decoder were trained together, so the decoder knows what each latent channel means. When it reads "channel 37 = 5 here", it paints its channel-37 building block 5 times as strongly at that patch. So the file stores only <b>amounts</b>, never the patterns. JPEG works the same way: its 64 basic patterns are fixed in the JPEG standard, and a JPEG file stores only how much of each is in each 8 × 8 block. LatentZip <b>learns</b> its patterns instead.</p>
+<div class="note"><b>The encoder alone compresses nothing.</b> The photo is 8 bits per number; the latent is 32-bit floats:
+$$\text{photo: } 1{,}179{,}648 \times 8 = 9{,}437{,}184 \text{ bits}$$
+$$\text{latent: } 294{,}912 \times 32 = 9{,}437{,}184 \text{ bits}$$
+Exactly the same. The encoder only <b>rearranges</b> the information so that the next two steps (rounding and pricing) can shrink it.</div>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Rounding: the only lossy step</h2>
+<p>A file can only hold whole numbers, so every latent value is <span class="term">rounded</span> to the nearest whole number:</p>
+<div class="viz">
+<div class="viz-title">Each value moves to its nearest whole number. Values between −0.5 and 0.5 become 0</div>
+<svg id="roundsvg" viewBox="0 0 760 130" width="100%" role="img" aria-label="Rounding on a number line"></svg>
+</div>
+<p>Once 0.3 and −0.4 have both become 0, nobody can tell which it was. That is why the rebuilt image is close to, but not exactly, the original. <b>No other step loses information</b> on purpose.</p>
+<h3>How whole numbers can still be precise</h3>
+<p>The rounding step is always 1, so the <b>size</b> of a value decides how precisely it survives:</p>
+<ul>
+<li>An important value made <b>large</b> (e.g. 47.3 → 47) loses at most 0.5, about 1%.</li>
+<li>An unimportant value made <b>small</b> (e.g. 0.3 → 0) is dropped, but costs almost no bits.</li>
+</ul>
+<p>Training teaches the encoder how large to make each value. The trade-off is set by a number called <span class="term">λ</span> (lambda): high λ means quality matters more (bigger values, more bits, better image); low λ means bits matter more (more zeros, smaller file, blurrier image). Each λ gives one quality level.</p>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Bits come from probabilities</h2>
+<p>This is the key idea of the whole codec. A value that appears with <span class="term">probability</span> \(p\) can be stored in about this many bits:</p>
+$$\text{bits} = -\log_2 p$$
+<p>Common values (high \(p\)) are cheap; rare values (low \(p\)) are expensive. Examples:</p>
+$$p = \tfrac{1}{2} \;\Rightarrow\; 1 \text{ bit}, \qquad p = \tfrac{1}{8} \;\Rightarrow\; 3 \text{ bits}, \qquad p = 0.78 \;\Rightarrow\; 0.36 \text{ bits}$$
+<p>So to store the latent cheaply we need a <b>probability for every value</b>. The part that gives these probabilities is called a <span class="term">probability model</span> (papers call it an <span class="term">entropy model</span>).</p>
+
+<h3>The simplest probability model: one table per channel</h3>
+<p>Give each channel its own <span class="term">probability table</span>: "in this channel, 0 appears 78% of the time, 1 appears 10%, …". The same table is used at every position of that channel. A model like this, which treats every value on its own, is called <span class="term">factorized</span>. In LatentZip this kind of model prices the <b>summary</b> (section 12). It lives in <code>entropy.py</code>, next to the bell-curve model for the latent.</p>
+
+<div class="viz">
+<div class="viz-title">One channel, 1,536 rounded values: 1,200 zeros, 150 of ±1 each, 18 of ±2 each. Compare two tables</div>
+<div class="controls"><button id="pt1" class="on">Table that matches the data</button><button id="pt2">Flat table (every value 20%)</button></div>
+<div id="ptbars" class="bars" style="height:170px"></div>
+<div id="ptout" class="calc" style="white-space:normal;margin-top:.6rem"></div>
+</div>
+
+<h3>Running total (cumulative distribution function)</h3>
+<p>The table is stored as a <span class="term">running total</span>: the probability that a value is <b>at most</b> some number \(t\). (Papers call this the <span class="term">CDF</span>, cumulative distribution function.) Any table entry is the difference of two running totals:</p>
+$$p(k) = \text{running total}\left(k + \tfrac{1}{2}\right) - \text{running total}\left(k - \tfrac{1}{2}\right)$$
+<p>Example with the matched table from the demo above. The running total at 0.5 counts every value up to 0, and at −0.5 every value up to −1:</p>
+$$\text{running total}(0.5) = \frac{18 + 150 + 1200}{1536} = 0.891, \qquad \text{running total}(-0.5) = \frac{18 + 150}{1536} = 0.109$$
+$$p(0) = 0.891 - 0.109 = 0.781$$
+<p>That is the same 0.781 shown on the bar for 0.</p>
+<p><b>Why a running total and not a plain table:</b> during training, values are not whole numbers yet (section 16), and a smooth running-total curve can be evaluated at any decimal and lets the training signal flow through it. In the code, each channel's running total is a tiny neural network that only goes up, from 0 to 1.</p>
+
+<h3>Is the table learned?</h3>
+<p><b>Yes, during training; fixed afterwards.</b> Its numbers are parameters. Training pushes them to match how often each value really appears, because a matched table gives the fewest bits (the demo above: about 1,665 bits instead of 3,566). After training the tables are frozen, and the sender and receiver have identical copies.</p>
+<div class="note"><b>A table can only remove waste.</b> Once it matches the data, the bits can't go lower for those values. That lowest cost is called the <span class="term">entropy</span>. To go lower, the <b>encoder</b> must produce cheaper values (more zeros). Both happen together during training.</div>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Why one table per channel is not enough</h2>
+<p>A photo has calm areas (sky) and busy areas (grass, hair). In a calm area most latent values are 0; in a busy area they are large and varied. One table for the whole channel must cover both, so it is <b>wide</b>, and every value gets a low probability.</p>
+<div class="viz">
+<div class="viz-title">Values in a calm area vs a busy area vs one shared table. Hover a bar to see its bits</div>
+<svg id="histsvg" viewBox="0 0 840 220" width="100%" role="img" aria-label="Narrow versus wide distributions"></svg>
+</div>
+<p>If the receiver knew <i>which kind of area</i> each value came from, it could use a narrow table in calm areas (0 nearly free) and a wide one in busy areas. That is exactly what the hyperprior provides.</p>
+
+<!-- ============================================================ -->
+<h2 id="s12">12. The hyperprior: a summary sent first</h2>
+<p>The <span class="term">hyperprior</span> is a small extra description of the latent, sent <b>before</b> the latent, so that the receiver can predict each latent value well. It uses two more networks.</p>
+
+<h3>Hyper-encoder <i>h<sub>a</sub></i>: latent → summary</h3>
+<table>
+<tr><th>Layer</th><th>Output shape</th></tr>
+<tr><td>conv 3 × 3, 192 → 128, stride 1, LeakyReLU</td><td>128 × 32 × 48</td></tr>
+<tr><td>conv 5 × 5, 128 → 128, stride 2, LeakyReLU</td><td>128 × 16 × 24</td></tr>
+<tr><td>conv 5 × 5, 128 → 128, stride 2</td><td><b>128 × 8 × 12 = summary <i>z</i></b></td></tr>
+</table>
+<p>(<span class="term">LeakyReLU</span> is ReLU that lets a small part of negative values through instead of setting them to 0.)</p>
+<p>Each position of the <span class="term">summary</span> <i>z</i> stands for a 64 × 64-pixel patch and says roughly how big and varied the latent is there. It is tiny:</p>
+$$z: 128 \times 8 \times 12 = 12{,}288 \text{ values} \qquad y: 294{,}912 \text{ values}$$
+<p>The summary is rounded too, and priced with <b>one learned table per channel</b> (the factorized model from section 10). Nothing is sent before it, so it can't use anything smarter.</p>
+
+<h3>Hyper-decoder <i>h<sub>s</sub></i>: summary → centre and spread</h3>
+<table>
+<tr><th>Layer</th><th>Output shape</th></tr>
+<tr><td>transposed conv, 128 → 192, stride 2, LeakyReLU</td><td>192 × 16 × 24</td></tr>
+<tr><td>transposed conv, 192 → 288, stride 2, LeakyReLU</td><td>288 × 32 × 48</td></tr>
+<tr><td>conv 3 × 3, 288 → 384, stride 1</td><td>384 × 32 × 48</td></tr>
+</table>
+<p>The 384 output channels are split in half:</p>
+<ul>
+<li>192 channels of <span class="term">centre</span> <b>μ</b> (mu): the predicted value of each latent number.</li>
+<li>192 channels of <span class="term">spread</span> <b>σ</b> (sigma): how unsure that prediction is.</li>
+</ul>
+<p>So each of the 294,912 latent values gets its own μ and σ. A <span class="term">transposed convolution</span> is the reverse of a convolution: each input value "stamps" a scaled copy of the filter onto a grid twice as large (section 15).</p>
+<div class="key"><b>Why the summary must come first:</b> <i>h<sub>s</sub></i> only needs the summary. The receiver reads the summary first, runs the same <i>h<sub>s</sub></i>, and gets exactly the same μ and σ as the sender. Only then can it read the latent.</div>
+
+<!-- ============================================================ -->
+<h2 id="s13">13. Bell curves for every latent value</h2>
+<p>The latent is not stored directly. The sender stores how far each value is from its predicted centre, rounded. This is the <span class="term">residual</span>:</p>
+$$r = \operatorname{round}(y - \mu)$$
+<p>If <i>h<sub>s</sub></i> guessed well, \(r\) is usually 0. The receiver gets the rounded latent back as:</p>
+$$\hat{y} = r + \mu$$
+<p>Each residual is priced with a <span class="term">bell curve</span> (normal distribution) of its own spread σ. \(\Phi\) is the running total of the standard bell curve, a fixed known function:</p>
+$$p(r) = \Phi\!\left(\frac{r + \frac{1}{2}}{\sigma}\right) - \Phi\!\left(\frac{r - \frac{1}{2}}{\sigma}\right)$$
+
+<div class="viz">
+<div class="viz-title">Change the spread σ that h<sub>s</sub> predicts. Bars = probability of each whole residual; table = bits</div>
+<div class="controls"><label>Spread σ</label><input id="bs" type="range" min="0.15" max="4" step="0.05" value="0.5"><span id="bsv" class="out"></span><span id="bsnote" style="color:var(--muted)"></span></div>
+<svg id="bellsvg" viewBox="0 0 640 210" width="100%" role="img" aria-label="Bell curve and probabilities"></svg>
+<div id="bellout"></div>
+</div>
+<ul>
+<li><b>Small σ</b> (calm sky, <i>h<sub>s</sub></i> is sure): tall narrow bell, \(r = 0\) costs a fraction of a bit.</li>
+<li><b>Large σ</b> (busy texture, <i>h<sub>s</sub></i> is unsure): low wide bell. Large residuals are expected, so they cost a moderate number of bits instead of a huge one.</li>
+<li>σ has a small lower limit so the bell never becomes infinitely thin.</li>
+</ul>
+<div class="note"><b>Where the bell curve comes from:</b> it is a design choice for the latent. Its centre and width come from <i>h<sub>s</sub></i>, which gets them from the summary. The summary itself is priced by learned tables, not bell curves.</div>
+
+<!-- ============================================================ -->
+<h2 id="s14">14. The range coder and the .lz file</h2>
+<p>The <span class="term">range coder</span> (C++ code) takes a list of whole numbers plus a probability for each, and writes them using about \(-\log_2 p\) bits each. It packs many values together, so even a value worth 0.36 bits costs about 0.36 bits on average.</p>
+<div class="viz">
+<div class="viz-title">Layout of a .lz file, in writing order (widths only illustrate the order and rough share)</div>
+<div class="filebar">
+  <div style="width:9%;background:var(--soft)">header</div>
+  <div style="width:13%;background:var(--teal-soft)"><span>summary <i>z</i><br>(learned tables)</span></div>
+  <div style="width:78%;background:var(--yellow-soft)"><span>residuals of the latent <i>y</i> (bell curves from μ, σ)</span></div>
+</div>
+<p style="font-size:14px;color:var(--muted);margin-top:.5rem">Header: the magic bytes <code>LZ01</code>, version, quality level, original height and width, and the length of each bit stream.</p>
+</div>
+$$\text{total bits} = \sum_{\text{summary}} -\log_2 p + \sum_{\text{latent}} -\log_2 p$$
+<p><b>Bits per pixel</b> divides this by the number of pixels (512 × 768 = 393,216). For example, 320,000 bits is 0.81 bits per pixel, a file of about 40 KB, compared with 1.18 MB for the raw photo.</p>
+<h3>From probabilities to the coder's tables</h3>
+<p>The range coder only works with <b>whole numbers</b>, and the sender and receiver must use <b>exactly</b> the same probabilities. So after training, every probability table is turned into whole-number counts:</p>
+<ul>
+<li>Each table becomes counts that add up to \(2^{16} = 65{,}536\) (16-bit precision). A value's probability is its count divided by 65,536. Every value gets a count of at least 1, so nothing ever has probability 0 (which would cost infinite bits).</li>
+<li><b>Summary:</b> one table per channel (128 tables), built once from the learned running totals, covering the range of values that actually occur.</li>
+<li><b>Latent:</b> a separate bell curve for each of the 294,912 values would need 294,912 tables. Instead, a fixed list of 64 spreads is chosen, the <span class="term">scale table</span>, and 64 bell-curve tables are built from it once. Each predicted σ is replaced by its closest entry in the list, and only that entry's number (0–63) is used to pick the table.</li>
+<li>A value outside a table's range (very rare) is written with an <span class="term">escape</span>: a special symbol meaning "out of range", followed by the value itself in a simple fixed code. It costs more bits, but the file stays correct.</li>
+</ul>
+<p>Whole-number tables come out identical on every machine. That is one half of making decoding work across devices (section 15).</p>
+
+<div class="note"><b>Estimated vs real size.</b> During training, the bits are <i>calculated</i> from probabilities (no file exists). That calculation is called the estimate. The real file adds a header and tiny coder overhead, and the coder uses whole-number versions of the probability tables. A correct coder lands within about 2% of the estimate.</div>
+
+<!-- ============================================================ -->
+<h2 id="s15">15. Decompressing: the way back</h2>
+<p>The receiver has only the file and the trained model, and runs these steps in order:</p>
+<ol>
+<li>Read the header.</li>
+<li>Read the summary, using the learned tables (identical on both sides).</li>
+<li>Run <i>h<sub>s</sub></i> on the summary → the same μ and σ as the sender.</li>
+<li>Read every residual \(r\), using the bell curves from those σ.</li>
+<li>Rebuild the latent: \(\hat{y} = r + \mu\).</li>
+<li>Run the decoder <i>g<sub>s</sub></i>, then cut off any padding and save the image.</li>
+</ol>
+
+<h3>The decoder <i>g<sub>s</sub></i>: transposed convolutions</h3>
+<p>A normal convolution reads a 5 × 5 window and writes 1 number. A transposed convolution reads <b>1 number</b> and writes a <b>5 × 5 patch</b>: the filter, scaled by that number, is stamped onto the output. With stride 2 the stamps are 2 apart, so the grid doubles; where stamps overlap, they add up.</p>
+<div class="viz">
+<div class="viz-title">One-dimensional example: inputs 2 and 3, filter [1, 2, 1], stride 2</div>
+<svg viewBox="0 0 560 170" width="100%" role="img" aria-label="Stamping example">
+  <g font-size="15" text-anchor="middle">
+    <text x="20" y="30" text-anchor="start" font-size="13">2 × filter</text>
+    <rect x="130" y="12" width="44" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="152" y="32">2</text>
+    <rect x="174" y="12" width="44" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="196" y="32">4</text>
+    <rect x="218" y="12" width="44" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="240" y="32">2</text>
+    <text x="20" y="75" text-anchor="start" font-size="13">3 × filter</text>
+    <rect x="218" y="57" width="44" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="240" y="77">3</text>
+    <rect x="262" y="57" width="44" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="284" y="77">6</text>
+    <rect x="306" y="57" width="44" height="30" fill="#e4deff" stroke="#8a7cc4"/><text x="328" y="77">3</text>
+    <text x="365" y="77" text-anchor="start" font-size="12" opacity=".7">shifted by 2 (stride 2)</text>
+    <line x1="130" y1="100" x2="350" y2="100" stroke="#888"/>
+    <text x="20" y="130" text-anchor="start" font-size="13">sum = output</text>
+    <rect x="130" y="112" width="44" height="30" fill="#f1eee7" stroke="#999"/><text x="152" y="132">2</text>
+    <rect x="174" y="112" width="44" height="30" fill="#f1eee7" stroke="#999"/><text x="196" y="132">4</text>
+    <rect x="218" y="112" width="44" height="30" fill="#fde3c2" stroke="#e07b00" stroke-width="2"/><text x="240" y="132">5</text>
+    <rect x="262" y="112" width="44" height="30" fill="#f1eee7" stroke="#999"/><text x="284" y="132">6</text>
+    <rect x="306" y="112" width="44" height="30" fill="#f1eee7" stroke="#999"/><text x="328" y="132">3</text>
+    <text x="365" y="132" text-anchor="start" font-size="12" opacity=".7">overlap: 2 + 3 = 5</text>
+  </g>
+</svg>
+</div>
+<table>
+<tr><th>Decoder layer</th><th>Output shape</th></tr>
+<tr><td>transposed conv 192 → 128, stride 2, then IGDN</td><td>128 × 64 × 96</td></tr>
+<tr><td>transposed conv 128 → 128, stride 2, then IGDN</td><td>128 × 128 × 192</td></tr>
+<tr><td>transposed conv 128 → 128, stride 2, then IGDN</td><td>128 × 256 × 384</td></tr>
+<tr><td>transposed conv 128 → 3, stride 2</td><td><b>3 × 512 × 768 = rebuilt image <i>x̂</i></b></td></tr>
+</table>
+<div class="note"><b>Both sides must pick exactly the same tables.</b> The tables themselves are whole numbers, so they are identical everywhere. The risk is <i>h<sub>s</sub></i>: it computes σ with decimal arithmetic, and a GPU and a CPU can give results that differ in the last digit. If that pushes one σ to a different scale-table entry, the range decoder reads one wrong value, and every value after it goes wrong. The project tests this directly: compress all 24 Kodak photos at all 4 quality levels on a GPU, decompress on a laptop CPU, and record how many of the 96 files decode identically. The fixes, in order: run <i>h<sub>s</sub></i> on the CPU in 32-bit floats on both sides; if needed, rewrite <i>h<sub>s</sub></i> with whole-number arithmetic only.</div>
+
+<!-- ============================================================ -->
+<h2 id="s16">16. Training: how all of this is learned</h2>
+<p>Every parameter in every part starts as a small random number. Training repeats one loop many thousands of times on batches of 256 × 256 crops from the DIV2K photo set (never on Kodak, which is kept for testing).</p>
+
+<h3>Three changes during training</h3>
+<ol>
+<li><b>Noise instead of rounding for the bit estimate.</b> Rounding has no useful slope for training, so a random number between −0.5 and 0.5 is added instead. It moves values by a similar amount, but smoothly.</li>
+<li><b>Real rounding for the decoder's input</b>, with a trick (<code>round_ste</code>, the straight-through estimator): round forward, but let the training signal pass back as if no rounding happened.</li>
+<li><b>Bits are estimated</b> from probabilities; no file is written.</li>
+</ol>
+
+<h3>The loss: one number that says how bad things are</h3>
+<p>The <span class="term">loss</span> combines file size and image error:</p>
+$$L = R + \lambda \cdot 255^2 \cdot D$$
+<ul>
+<li>\(R\) (<span class="term">rate</span>): estimated bits per pixel, summary plus latent.</li>
+<li>\(D\) (<span class="term">distortion</span>): the mean squared error between the rebuilt image \(\hat{x}\) and the photo \(x\): the average of (difference)² over all values.</li>
+<li>\(255^2\) converts \(D\) from the 0–1 scale to the 0–255 scale that the λ values were chosen for.</li>
+</ul>
+
+<h3>How the parameters change</h3>
+<p>For every parameter, the <span class="term">gradient</span> says: "if this number goes up a tiny bit, does the loss go up or down, and how fast?" <span class="term">Backpropagation</span> computes all gradients at once, from the loss backwards through every part. The <span class="term">optimiser</span> (Adam) then moves every parameter a small step in the direction that lowers the loss. One optimiser updates all parts together.</p>
+<table>
+<tr><th>Part</th><th>What the loss teaches it</th></tr>
+<tr><td>Encoder <i>g<sub>a</sub></i> (incl. GDN)</td><td>Produce a latent that rebuilds well (\(D\)) and is cheap (\(R\)): mostly values close to their predicted centre</td></tr>
+<tr><td>Hyper-encoder <i>h<sub>a</sub></i></td><td>Make a summary that lets <i>h<sub>s</sub></i> predict well, while staying cheap itself</td></tr>
+<tr><td>Summary probability model</td><td>Match its tables to the summary's real values, so the summary costs few bits</td></tr>
+<tr><td>Hyper-decoder <i>h<sub>s</sub></i></td><td>Predict μ close to the latent, and σ as small as is safe</td></tr>
+<tr><td>Bell-curve model</td><td>Nothing: it has no parameters. It is a fixed formula fed by <i>h<sub>s</sub></i></td></tr>
+<tr><td>Decoder <i>g<sub>s</sub></i> (incl. IGDN)</td><td>Rebuild the photo as well as possible from the rounded latent</td></tr>
+</table>
+
+<h3>Why it works even though everything starts random</h3>
+<ul>
+<li><b>The loss is useful from step one.</b> The image error alone tells the encoder and decoder how to improve, before the tables mean anything.</li>
+<li><b>The parts improve together in small steps.</b> The tables follow whatever the encoder produces; the bit cost pushes the encoder toward values the tables find cheap; each makes the other better.</li>
+<li><b>λ keeps it balanced.</b> Without \(D\), everything would become 0 (tiny file, useless image). Without \(R\), nothing would be compressed. The loss settles between them.</li>
+<li><b>"Random" means sensible random.</b> Starting weights are small; GDN starts close to "do nothing"; tables start wide and smooth.</li>
+</ul>
+<p>After training, all parameters are frozen and the model is used as in sections 1–15.</p>
+
+<!-- ============================================================ -->
+<h2 id="s17">17. The finished project around the model</h2>
+
+<h3>Four quality levels</h3>
+<p>One trained model gives one trade-off between file size and quality, fixed by its λ. LatentZip trains <b>four separate models</b>:</p>
+<table style="max-width:560px">
+<tr><th>Quality level</th><th>λ</th><th>Result</th></tr>
+<tr><td>1</td><td>0.0035</td><td>smallest files, lowest quality</td></tr>
+<tr><td>2</td><td>0.0067</td><td></td></tr>
+<tr><td>3</td><td>0.013</td><td></td></tr>
+<tr><td>4</td><td>0.025</td><td>largest files, highest quality</td></tr>
+</table>
+<p>These λ values match the public CompressAI reference models, so the results can be compared directly. Two models (λ = 0.025 and 0.0067) are trained from scratch on 256 × 256 crops of the DIV2K photo set, using Kaggle GPUs. The other two start from those weights and are trained further with their own λ (<span class="term">fine-tuning</span>), which saves GPU time. The file header stores the quality level, so the receiver loads the matching model.</p>
+
+<h3>Where each part lives in the code</h3>
+<table>
+<tr><th>File</th><th>What it holds</th></tr>
+<tr><td><code>latentzip/layers.py</code></td><td>GDN and IGDN</td></tr>
+<tr><td><code>latentzip/entropy.py</code></td><td>Both probability models: the learned tables for the summary, and the bell-curve model for the latent (with its lower limit on σ and the 64-entry scale table)</td></tr>
+<tr><td><code>latentzip/models.py</code></td><td>The four networks <i>g<sub>a</sub></i>, <i>g<sub>s</sub></i>, <i>h<sub>a</sub></i>, <i>h<sub>s</sub></i>, and the full model that connects them</td></tr>
+<tr><td><code>latentzip/loss.py</code></td><td>The loss \(R + \lambda \cdot 255^2 \cdot D\)</td></tr>
+<tr><td><code>coder/</code> (C++)</td><td>The range coder with whole-number tables and the escape, exposed to Python with pybind11</td></tr>
+<tr><td><code>latentzip/codec.py</code></td><td>Loading and saving images, padding, and <code>compress(image) → bytes</code> / <code>decompress(bytes) → image</code>, including the file header</td></tr>
+<tr><td><code>latentzip/cli.py</code></td><td>The <code>latentzip</code> command</td></tr>
+<tr><td><code>latentzip/metrics.py</code></td><td>Bits per pixel, PSNR, MS-SSIM, BD-rate (section 18)</td></tr>
+<tr><td><code>scripts/train.py</code>, <code>scripts/evaluate.py</code></td><td>Training runs; the full Kodak evaluation against JPEG and WebP</td></tr>
+<tr><td><code>demo/app.py</code></td><td>A local web demo: LatentZip and JPEG side by side at the same file size</td></tr>
+</table>
+
+<h3>Using the finished codec</h3>
+<pre class="calc" style="white-space:pre-wrap">latentzip compress photo.png -q 3 -o photo.lz     # image → .lz file at quality level 3
+latentzip decompress photo.lz -o out.png          # .lz file → image
+latentzip eval photo.png -q 3                     # prints bytes, bits per pixel, PSNR, MS-SSIM</pre>
+<p>The four trained models (about 20 MB each) are downloaded once. After that, compressing runs the sender's side (sections 2–14) and decompressing runs the receiver's side (section 15).</p>
+
+<!-- ============================================================ -->
+<h2 id="s18">18. How the result is judged</h2>
+<p>Everything is measured on the 24 Kodak photos, which are never used for training. Each measurement answers one question:</p>
+<table>
+<tr><th>Measure</th><th>Question it answers</th></tr>
+<tr><td><b>Bits per pixel</b></td><td>How big is the <i>real</i> <code>.lz</code> file, header included? (Not the estimate.)</td></tr>
+<tr><td><span class="term">PSNR</span> (peak signal-to-noise ratio)</td><td>How close are the pixels to the original? Higher is better; each +1 dB is a clearly smaller error</td></tr>
+<tr><td><span class="term">MS-SSIM</span> (multi-scale structural similarity)</td><td>How similar do edges and textures look, compared at several zoom levels? 1 means identical; closer to what people notice than PSNR</td></tr>
+</table>
+<p>For pixel values between 0 and 1, PSNR is computed from the mean squared error:</p>
+$$\text{PSNR} = -10 \log_{10}(\text{MSE}) \text{ dB}$$
+<p>Each quality level gives one point (bits per pixel, PSNR). The four points make a <span class="term">rate-distortion curve</span>. JPEG and WebP get curves too, by trying many of their quality settings. A curve that is higher (better quality at the same size) or further left (smaller at the same quality) is better.</p>
+<p>The curves are summarised as one number, the <span class="term">BD-rate</span> (Bjøntegaard delta rate): the average percentage of bits saved at the same PSNR. <b>Negative means LatentZip needs fewer bits.</b> For example, −30% against JPEG means 30% smaller files for the same quality, on average.</p>
+<p>Alongside the curves, the project reports how close the real file sizes are to the estimates, how many of the 96 cross-device files decode identically (section 15), and how long compressing and decompressing take on named devices.</p>
+
+<!-- ============================================================ -->
+<h2 id="s19">19. Glossary</h2>
+<table>
+<tr><th>Term</th><th>Meaning in LatentZip</th></tr>
+<tr><td>Pixel</td><td>One dot of the image: 3 numbers (red, green, blue)</td></tr>
+<tr><td>Channel</td><td>One full grid of numbers. The photo has 3; inner layers have 128; the latent has 192</td></tr>
+<tr><td>Tensor</td><td>A multi-dimensional array; images use shape (B, C, H, W)</td></tr>
+<tr><td>Neuron</td><td>Weighted sum of its inputs plus a bias, then an activation</td></tr>
+<tr><td>Weight, bias, parameter</td><td>The learned numbers inside the networks</td></tr>
+<tr><td>Filter (= kernel)</td><td>The weights that read one square window, e.g. 3 × 5 × 5 = 75 weights in layer 1</td></tr>
+<tr><td>Position, window</td><td>Where the filter sits; the values under it there</td></tr>
+<tr><td>Feature map</td><td>The grid one filter produces = one output channel</td></tr>
+<tr><td>Stride</td><td>How far the filter moves between positions; 2 halves the grid</td></tr>
+<tr><td>Padding</td><td>Zeros added around the border so the filter fits at the edges</td></tr>
+<tr><td>Layer</td><td>One convolution (many filters) plus its activation</td></tr>
+<tr><td>Receptive field</td><td>The area of the photo one value depends on</td></tr>
+<tr><td>ReLU, LeakyReLU</td><td>Simple activations: negative → 0 (ReLU), or → a small fraction (LeakyReLU)</td></tr>
+<tr><td>GDN / IGDN</td><td>Divide (multiply back) every channel by the combined strength at its position</td></tr>
+<tr><td>N, M</td><td>Chosen channel counts: 128 inside the networks, 192 in the latent</td></tr>
+<tr><td>Patch</td><td>A 16 × 16 square of pixels of the photo; there are 32 × 48 of them</td></tr>
+<tr><td>Latent position, latent value, latent channel</td><td>One cell of the latent grid (one per patch); one single number; one 32 × 48 grid (one pattern's map)</td></tr>
+<tr><td>Latent <i>y</i></td><td>The encoder's output: 192 latent values at each of the 1,536 positions</td></tr>
+<tr><td>Rounding</td><td>Turning values into whole numbers; the only lossy step</td></tr>
+<tr><td>Probability, bits</td><td>A value with probability \(p\) costs about \(-\log_2 p\) bits</td></tr>
+<tr><td>Probability model (entropy model)</td><td>The part that gives a probability for every value</td></tr>
+<tr><td>Factorized</td><td>One table per channel, every value priced on its own</td></tr>
+<tr><td>Running total (CDF)</td><td>Probability that a value is at most \(t\); differences give the table entries</td></tr>
+<tr><td>Entropy</td><td>The lowest possible average bits for a set of values, reached when the table matches them</td></tr>
+<tr><td>Hyperprior, summary <i>z</i></td><td>A small description of the latent, sent first, used to predict the latent</td></tr>
+<tr><td>Centre μ, spread σ</td><td>Predicted value and uncertainty for each latent number, from <i>h<sub>s</sub></i></td></tr>
+<tr><td>Residual \(r\)</td><td>\(\operatorname{round}(y - \mu)\): what is actually stored for each latent value</td></tr>
+<tr><td>Bell curve</td><td>Normal distribution; turns σ into a probability for each residual</td></tr>
+<tr><td>Scale table, escape</td><td>The fixed list of 64 spreads the latent's tables are built from; the special symbol for a value outside a table's range</td></tr>
+<tr><td>Quality level, fine-tuning</td><td>One trained model per λ (four in total); training a model further from another model's weights</td></tr>
+<tr><td>PSNR, MS-SSIM</td><td>Pixel accuracy in dB; similarity of edges and textures (1 = identical)</td></tr>
+<tr><td>Rate-distortion curve, BD-rate</td><td>File size vs quality, one point per quality level; average % of bits saved at equal quality (negative = better)</td></tr>
+<tr><td>Range coder</td><td>Writes values into about \(-\log_2 p\) bits each; reads them back with the same probabilities</td></tr>
+<tr><td>Transposed convolution</td><td>Each input value stamps a scaled filter; stride 2 doubles the grid</td></tr>
+<tr><td>λ (lambda)</td><td>Trade-off between file size and image quality; one value per quality level</td></tr>
+<tr><td>Loss, rate R, distortion D</td><td>The one number training lowers; its file-size part; its image-error part</td></tr>
+<tr><td>Gradient, backpropagation, optimiser</td><td>Which way each parameter should move; how all of them are computed; the step that moves them</td></tr>
+</table>
+
+</main>
+
+<script>
+(function(){
+/* ---------- section 2: pixels ---------- */
+const pg=document.getElementById('pixgrid'),pi=document.getElementById('pixinfo');
+function pixColor(r,c){
+  if(r<=2){ if(r<=1&&c>=4) return [245,215,110]; return [120+r*20,175+r*15,230]; }
+  if(r===3) return [150,140,90];
+  return [110-(c%2)*12,150+(r-4)*10,85];
+}
+let selEl=null;
+for(let r=0;r<6;r++)for(let c=0;c<6;c++){
+  const [R,G,B]=pixColor(r,c),d=document.createElement('div');
+  d.className='pix';d.style.background=`rgb(${R},${G},${B})`;
+  d.onclick=()=>{ if(selEl)selEl.classList.remove('sel');selEl=d;d.classList.add('sel');
+    pi.innerHTML=`<b>Pixel at row ${r}, column ${c}</b><br>`+
+      `<span style="color:#d35b5b">Red</span> ${R} &rarr; ${(R/255).toFixed(3)}<br>`+
+      `<span style="color:#3f9b49">Green</span> ${G} &rarr; ${(G/255).toFixed(3)}<br>`+
+      `<span style="color:#3f86c7">Blue</span> ${B} &rarr; ${(B/255).toFixed(3)}<br>`+
+      `<span style="color:var(--muted);font-size:13px">left: 0–255 value stored in the file; right: value after dividing by 255, as the network sees it</span>`;};
+  pg.appendChild(d); if(r===1&&c===4) setTimeout(()=>d.click(),0);
+}
+
+/* ---------- section 3: neuron ---------- */
+const W=[0.5,-1.0,0.8],Bn=0.1;
+function neuron(){
+  const x=[1,2,3].map(i=>+document.getElementById('n'+i).value);
+  [1,2,3].forEach((i,k)=>document.getElementById('n'+i+'v').textContent=x[k].toFixed(2));
+  const parts=x.map((v,k)=>`${W[k]} × ${v.toFixed(2)}`);
+  const s=x.reduce((a,v,k)=>a+W[k]*v,0)+Bn;
+  document.getElementById('nout').innerHTML=
+    `sum = ${parts.join(' + ')} + ${Bn} = <b>${s.toFixed(3)}</b><br>`+
+    `ReLU(sum) = max(0, ${s.toFixed(3)}) = <b>${Math.max(0,s).toFixed(3)}</b>`+
+    (s<0?' &nbsp;(negative, so the neuron does not respond)':' &nbsp;(positive: the input matched the template)');
+}
+[1,2,3].forEach(i=>document.getElementById('n'+i).oninput=neuron); neuron();
+
+/* ---------- section 4: convolution demo ---------- */
+const FILT={v:[[-1,0,1],[-1,0,1],[-1,0,1]],h:[[-1,-1,-1],[0,0,0],[1,1,1]],b:[[1/9,1/9,1/9],[1/9,1/9,1/9],[1/9,1/9,1/9]]};
+const N0=7,IN=[];for(let r=0;r<N0;r++){IN.push([]);for(let c=0;c<N0;c++)IN[r].push(c>=4?0.9:0.1);}
+let cs={f:'v',stride:1,pad:0,done:0};
+function shade(v){const g=Math.round(30+v*200);return `rgb(${g},${g},${g})`;}
+function outColor(v){ if(Math.abs(v)<1e-9) return 'var(--soft)';
+  const a=Math.min(1,Math.abs(v)/2.4); return v>0?`rgba(224,123,0,${0.15+0.7*a})`:`rgba(60,120,200,${0.15+0.7*a})`;}
+function convRender(){
+  const P=N0+2*cs.pad,O=Math.floor((N0+2*cs.pad-3)/cs.stride)+1,F=FILT[cs.f];
+  const cur=cs.done>0?cs.done-1:-1, ci=cur>=0?Math.floor(cur/O):-1, cj=cur>=0?cur%O:-1;
+  const r0=ci*cs.stride,c0=cj*cs.stride;
+  const gi=document.getElementById('cin');gi.style.gridTemplateColumns=`repeat(${P},38px)`;gi.innerHTML='';
+  for(let r=0;r<P;r++)for(let c=0;c<P;c++){
+    const ir=r-cs.pad,ic=c-cs.pad,isPad=ir<0||ic<0||ir>=N0||ic>=N0,v=isPad?0:IN[ir][ic];
+    const d=document.createElement('div');d.className='cell'+(isPad?' pad':'');
+    d.style.background=isPad?'transparent':shade(v);d.style.color=isPad?'var(--muted)':(v>0.5?'#111':'#eee');
+    d.textContent=v.toFixed(1);
+    if(cur>=0&&r>=r0&&r<r0+3&&c>=c0&&c<c0+3)d.classList.add('win');
+    gi.appendChild(d);}
+  const gf=document.getElementById('cflt');gf.style.gridTemplateColumns='repeat(3,38px)';gf.innerHTML='';
+  F.flat().forEach(w=>{const d=document.createElement('div');d.className='cell';d.style.background='var(--orange-soft)';
+    d.textContent=cs.f==='b'?'1/9':w;gf.appendChild(d);});
+  const go=document.getElementById('cout');go.style.gridTemplateColumns=`repeat(${O},38px)`;go.innerHTML='';
+  function at(r,c){const ir=r-cs.pad,ic=c-cs.pad;return(ir<0||ic<0||ir>=N0||ic>=N0)?0:IN[ir][ic];}
+  function val(i,j){let s=0;for(let a=0;a<3;a++)for(let b=0;b<3;b++)s+=F[a][b]*at(i*cs.stride+a,j*cs.stride+b);return s;}
+  for(let k=0;k<O*O;k++){const d=document.createElement('div');d.className='cell';
+    if(k<cs.done){const v=val(Math.floor(k/O),k%O);d.textContent=v.toFixed(2);d.style.background=outColor(v);}
+    else{d.style.background='transparent';d.style.outline='1px solid var(--line)';d.style.outlineOffset='-1px';}
+    if(k===cur)d.classList.add('cur');go.appendChild(d);}
+  document.getElementById('csize').innerHTML=`Output size: ⌊(7 + 2·${cs.pad} − 3) / ${cs.stride}⌋ + 1 = <b>${O} × ${O}</b> &nbsp;(${O*O} positions)`;
+  const cc=document.getElementById('ccalc');
+  if(cur<0){cc.textContent='Press "Next position" to place the filter.';return;}
+  let lines=[],s=0;
+  for(let a=0;a<3;a++){let row=[];for(let b=0;b<3;b++){const x=at(r0+a,c0+b),w=F[a][b];s+=x*w;
+    row.push(`${x.toFixed(1)}×${cs.f==='b'?'(1/9)':(w<0?'('+w+')':w)}`);}lines.push(row.join(' + '));}
+  cc.textContent=`position ${cur+1} of ${O*O} (row ${ci}, column ${cj}): window starts at padded row ${r0}, column ${c0}\n`+
+    lines.join(' +\n')+`\n= ${s.toFixed(2)}   (bias 0)  →  written into the feature map`;
+}
+document.getElementById('cfilter').onchange=e=>{cs.f=e.target.value;cs.done=0;convRender();};
+function setBtn(a,b,on){document.getElementById(a).classList.toggle('on',on);document.getElementById(b).classList.toggle('on',!on);}
+document.getElementById('cs1').onclick=()=>{cs.stride=1;cs.done=0;setBtn('cs1','cs2',true);convRender();};
+document.getElementById('cs2').onclick=()=>{cs.stride=2;cs.done=0;setBtn('cs1','cs2',false);convRender();};
+document.getElementById('cp0').onclick=()=>{cs.pad=0;cs.done=0;setBtn('cp0','cp1',true);convRender();};
+document.getElementById('cp1').onclick=()=>{cs.pad=1;cs.done=0;setBtn('cp0','cp1',false);convRender();};
+function outN(){return Math.floor((N0+2*cs.pad-3)/cs.stride)+1;}
+document.getElementById('cnext').onclick=()=>{const O=outN();cs.done=cs.done>=O*O?1:cs.done+1;convRender();};
+document.getElementById('call').onclick=()=>{const O=outN();cs.done=O*O;convRender();};
+document.getElementById('creset').onclick=()=>{cs.done=0;convRender();};
+convRender();
+
+/* ---------- SVG helper ---------- */
+const NS='http://www.w3.org/2000/svg';
+function el(t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;return e;}
+
+/* ---------- section 5: pattern matching ---------- */
+(function(){
+  const F=[[-1,0,1],[-1,0,1],[-1,0,1]];
+  const P={
+    'dark → bright edge':[[0.1,0.1,0.9],[0.1,0.1,0.9],[0.1,0.1,0.9]],
+    'bright → dark edge':[[0.9,0.9,0.1],[0.9,0.9,0.1],[0.9,0.9,0.1]],
+    'faint edge':[[0.4,0.5,0.6],[0.4,0.5,0.6],[0.4,0.5,0.6]],
+    'flat grey':[[0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,0.5]],
+    'horizontal edge':[[0.1,0.1,0.1],[0.1,0.1,0.1],[0.9,0.9,0.9]]
+  };
+  let cur='dark → bright edge';
+  const bt=document.getElementById('pmbtns');
+  Object.keys(P).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>{cur=k;draw();};bt.appendChild(b);});
+  function cell(txt,bg,col){const d=document.createElement('div');d.className='cell';d.textContent=txt;d.style.background=bg;if(col)d.style.color=col;return d;}
+  function draw(){
+    [...bt.children].forEach(b=>b.classList.toggle('on',b.textContent===cur));
+    const A=P[cur];
+    const gp=document.getElementById('pmpatch'),gf=document.getElementById('pmfilt'),gq=document.getElementById('pmprod');
+    gp.innerHTML='';gf.innerHTML='';gq.innerHTML='';let s=0;
+    for(let r=0;r<3;r++)for(let c=0;c<3;c++){
+      const v=A[r][c],w=F[r][c],p=v*w;s+=p;
+      gp.appendChild(cell(v.toFixed(1),shade(v),v>0.5?'#111':'#eee'));
+      gf.appendChild(cell(w>0?'+'+w:String(w),w>0?'rgba(224,123,0,.35)':w<0?'rgba(60,120,200,.35)':'var(--soft)'));
+      const q=cell((p>0?'+':'')+p.toFixed(1),p>0.001?'rgba(224,123,0,.3)':p<-0.001?'rgba(60,120,200,.3)':'var(--soft)');q.style.width='46px';gq.appendChild(q);
+    }
+    s=Math.round(s*100)/100;
+    document.getElementById('pmscore').textContent=(s>0?'+':'')+s.toFixed(1);
+    const sc=document.getElementById('pmscale');sc.innerHTML='';
+    const X=v=>15+(v+2.4)/4.8*200;
+    sc.appendChild(el('line',{x1:15,y1:14,x2:215,y2:14,stroke:'#999','stroke-width':2}));
+    [-2.4,0,2.4].forEach(v=>{sc.appendChild(el('line',{x1:X(v),y1:9,x2:X(v),y2:19,stroke:'#999'}));
+      sc.appendChild(el('text',{x:X(v),y:34,'text-anchor':'middle','font-size':11},v>0?'+'+v:v));});
+    sc.appendChild(el('circle',{cx:X(s),cy:14,r:7,fill:s>0.05?'#e07b00':s<-0.05?'#3c78c8':'#999'}));
+    const a=Math.abs(s);
+    document.getElementById('pmverdict').innerHTML=
+      a<0.3?'<b>Near zero:</b> nothing like my pattern here.':
+      s>=1.5?'<b>Large positive:</b> very much like my pattern.':
+      s<=-1.5?'<b>Large negative:</b> very much like the opposite of my pattern (dark and light swapped).':
+      s>0?'<b>Small positive:</b> a little like my pattern (a weak version of it).':
+      '<b>Small negative:</b> a little like the opposite of my pattern.';
+  }
+  draw();
+})();
+
+/* ---------- section 6: encoder shapes ---------- */
+(function(){
+  const s=document.getElementById('encsvg');
+  const st=[['image',3,512,768,'#f6cdc8'],['layer 1',128,256,384,'#e4deff'],['layer 2',128,128,192,'#e4deff'],['layer 3',128,64,96,'#e4deff'],['latent y',192,32,48,'#fdf1c7']];
+  let x=20;
+  st.forEach((v,i)=>{
+    const [name,c,h,w,col]=v,size=Math.max(14,h/512*120),depth=c===3?3:(c===128?7:9),off=5;
+    const baseY=40+(120-size)/2+ (depth*off)/2;
+    for(let k=depth-1;k>=0;k--){
+      const fill=c===3?['#f6cdc8','#cfe8d0','#cddcf5'][k]:col;
+      s.appendChild(el('rect',{x:x+k*off,y:baseY-k*off,width:size*w/h,height:size,fill:fill,stroke:'#888','stroke-width':0.7}));
+    }
+    const cx=x+(size*w/h+depth*off)/2;
+    s.appendChild(el('text',{x:cx,y:205,'text-anchor':'middle','font-size':13,'font-weight':600},name));
+    s.appendChild(el('text',{x:cx,y:223,'text-anchor':'middle','font-size':12},`${c} channels`));
+    s.appendChild(el('text',{x:cx,y:240,'text-anchor':'middle','font-size':12,opacity:.7},`${h} × ${w}`));
+    const nx=x+size*w/h+depth*off+18;
+    if(i<st.length-1){s.appendChild(el('line',{x1:nx-10,y1:100,x2:nx+14,y2:100,stroke:'#888','marker-end':'url(#ah)'}));}
+    x=nx+26;
+  });
+})();
+
+/* ---------- section 7: GDN ---------- */
+const GP=[1,0.5,0.25];
+function gdn(x){const s=Math.sqrt(1+x.reduce((a,v)=>a+v*v,0));return x.map(v=>v/s);}
+function barSet(id,vals,maxv,cols,fmt){
+  const d=document.getElementById(id);d.innerHTML='';
+  vals.forEach((v,i)=>{const b=document.createElement('div');b.className='bar';
+    b.innerHTML=`<span>${fmt(v)}</span><div class="b" style="height:${Math.max(2,v/maxv*115)}px;background:${cols[i]}"></div><span>ch ${i+1}</span>`;d.appendChild(b);});
+}
+function gdnRender(){
+  const s=+document.getElementById('gs').value;document.getElementById('gsv').textContent=s.toFixed(1);
+  const x=GP.map(v=>v*s),z=gdn(x),cols=['#8a7cc4','#a99de0','#c9c1f0'];
+  barSet('gbefore',x,12,cols,v=>v.toFixed(2));barSet('gafter',z,1.2,['#e07b00','#f0a64d','#f7c890'],v=>v.toFixed(2));
+  const g=document.getElementById('gcurve');g.innerHTML='';
+  const X=t=>50+t/12*560,Y=v=>170-v/12*150,Yz=v=>170-v/1.0*150;
+  g.appendChild(el('line',{x1:50,y1:170,x2:615,y2:170,stroke:'#999'}));g.appendChild(el('line',{x1:50,y1:15,x2:50,y2:170,stroke:'#999'}));
+  let p1='',p2='';for(let t=0;t<=12;t+=0.1){const xx=GP.map(v=>v*t),zz=gdn(xx);p1+=(t?'L':'M')+X(t)+','+Y(xx[0]);p2+=(t?'L':'M')+X(t)+','+Yz(zz[0]);}
+  g.appendChild(el('path',{d:p1,fill:'none',stroke:'#999','stroke-width':2}));
+  g.appendChild(el('path',{d:p2,fill:'none',stroke:'#e07b00','stroke-width':2.5}));
+  const zz=gdn(GP.map(v=>v*s));g.appendChild(el('circle',{cx:X(s),cy:Yz(zz[0]),r:5,fill:'#e07b00'}));
+  g.appendChild(el('text',{x:X(s)+8,y:Yz(zz[0])-8,'font-size':12},`after: ${zz[0].toFixed(2)}`));
+  g.appendChild(el('text',{x:330,y:192,'text-anchor':'middle','font-size':12},'strength of the spot →'));
+  g.appendChild(el('text',{x:58,y:28,'font-size':11,opacity:.7},'grey: before (scale 0–12)   orange: after (scale 0–1)'));
+}
+document.getElementById('gs').oninput=gdnRender;gdnRender();
+
+
+/* ---------- section 8: patch <-> latent position ---------- */
+(function(){
+  const cv=document.getElementById('lzimg'),ctx=cv.getContext('2d'),svg=document.getElementById('lzlat');
+  const R=32,C=48,cell=8;
+  let sel={r:10,c:30},mode='patch';
+  function photo(x,y){ /* simple synthetic photo: sky, sun, hills, grass */
+    const u=x/C,v=y/R;
+    if((u-0.78)**2+(v-0.18)**2<0.006) return [245,215,110];
+    const hill=0.55+0.08*Math.sin(u*9);
+    if(v<hill) return [120+60*v,170+40*v,230];
+    return [80+30*Math.sin(u*40+v*30),140+20*Math.cos(u*25),70];
+  }
+  function chanVal(k,r,c){ /* made-up map for illustration */
+    const h=Math.sin(k*1.7)+Math.cos(k*0.9);
+    const hill=(0.55+0.08*Math.sin(c/C*9))*R;
+    const edge=Math.exp(-((r-hill)**2)/3);
+    const tex=r>hill?0.6*Math.sin(c*0.9+k)*Math.cos(r*0.7):0;
+    return Math.max(-1,Math.min(1,1.8*((k%3===0?edge:tex*(0.5+0.5*Math.sin(h)))+0.05*Math.sin(k+r*c))));
+  }
+  function drawImg(){
+    for(let r=0;r<R;r++)for(let c=0;c<C;c++){
+      let col=photo(c+0.5,r+0.5);
+      if(mode==='chan'){const v=chanVal(+document.getElementById('lzch').value,r,c);
+        col=v>=0?[255-Math.round(v*31),255-Math.round(v*132),255-Math.round(v*255)]:[255+Math.round(v*195),255+Math.round(v*135),255+Math.round(v*55)];}
+      ctx.fillStyle=`rgb(${col[0]},${col[1]},${col[2]})`;ctx.fillRect(c*cell,r*cell,cell,cell);}
+    ctx.strokeStyle='rgba(0,0,0,.12)';ctx.lineWidth=1;
+    for(let r=0;r<=R;r++){ctx.beginPath();ctx.moveTo(0,r*cell);ctx.lineTo(C*cell,r*cell);ctx.stroke();}
+    for(let c=0;c<=C;c++){ctx.beginPath();ctx.moveTo(c*cell,0);ctx.lineTo(c*cell,R*cell);ctx.stroke();}
+    if(mode==='patch'){ctx.strokeStyle='#e07b00';ctx.lineWidth=3;ctx.strokeRect(sel.c*cell-1,sel.r*cell-1,cell+2,cell+2);}
+  }
+  function drawLat(){
+    svg.innerHTML='';const k=+document.getElementById('lzch').value;
+    const ox=40,oy=70,W=192,H=128,dx=90,dy=-55; /* front face = channel 1, depth = 192 channels */
+    const face=(t,fill,stroke,op)=>{const x=ox+dx*t,y=oy+dy*t;svg.appendChild(el('rect',{x:x,y:y,width:W,height:H,fill:fill,stroke:stroke,'stroke-width':0.8,opacity:op}));};
+    svg.appendChild(el('polygon',{points:`${ox},${oy} ${ox+dx},${oy+dy} ${ox+dx+W},${oy+dy} ${ox+W},${oy}`,fill:'#fdf1c7',stroke:'#c9a227','stroke-width':0.8}));
+    svg.appendChild(el('polygon',{points:`${ox+W},${oy} ${ox+W+dx},${oy+dy} ${ox+W+dx},${oy+dy+H} ${ox+W},${oy+H}`,fill:'#f6e3a0',stroke:'#c9a227','stroke-width':0.8}));
+    face(0,'#fdf1c7','#c9a227',1);
+    if(mode==='chan'){const t=(k-1)/191;face(t,'rgba(224,123,0,.25)','#e07b00',1);
+      svg.appendChild(el('text',{x:ox+dx*t+W/2,y:oy+dy*t+H/2,'text-anchor':'middle','font-size':12},`channel ${k}: 32 × 48`));}
+    else{
+      const px=ox+(sel.c+0.5)/C*W,py=oy+(sel.r+0.5)/R*H;
+      svg.appendChild(el('line',{x1:px,y1:py,x2:px+dx,y2:py+dy,stroke:'#e07b00','stroke-width':5,'stroke-linecap':'round'}));
+      svg.appendChild(el('circle',{cx:px,cy:py,r:4,fill:'#e07b00'}));
+      svg.appendChild(el('text',{x:px+dx+6,y:py+dy-4,'font-size':12},'192 values'));
+    }
+    svg.appendChild(el('text',{x:ox+W/2,y:oy+H+18,'text-anchor':'middle','font-size':12},'48 positions across'));
+    svg.appendChild(el('text',{x:ox-8,y:oy+H/2,'text-anchor':'end','font-size':12},'32'));
+    svg.appendChild(el('text',{x:ox+W+14,y:oy+H+18,'font-size':12},'↗ 192 channels deep'));
+    svg.appendChild(el('text',{x:ox+W/2,y:oy+H+36,'text-anchor':'middle','font-size':11,opacity:.7},'front face = channel 1'));
+  }
+  function info(){
+    const k=+document.getElementById('lzch').value;document.getElementById('lzchv').textContent=k;
+    const d=document.getElementById('lzinfo');
+    if(mode==='patch'){const r=sel.r,c=sel.c;
+      d.innerHTML=`<b>Patch</b> at row ${r}, column ${c} of the photo = pixel rows ${16*r}–${16*r+15}, columns ${16*c}–${16*c+15} (256 pixels × 3 colours = 768 pixel values)<br>`+
+      `→ its <b>latent position</b> is (row ${r}, column ${c})<br>`+
+      `→ its description is the <b>192 latent values</b> y[1…192, ${r}, ${c}]: one per channel, read straight through the block`;}
+    else{d.innerHTML=`<b>Latent channel ${k}</b> = 32 × 48 = 1,536 latent values, one per patch: how much of pattern ${k} is in every patch. `+
+      `The photo on the left is now coloured by this channel (orange = large positive, blue = negative, white = near 0). The pattern and its values are made up for illustration.`;}
+  }
+  function all(){drawImg();drawLat();info();}
+  cv.onclick=e=>{const b=cv.getBoundingClientRect();sel={c:Math.min(C-1,Math.floor((e.clientX-b.left)/b.width*C)),r:Math.min(R-1,Math.floor((e.clientY-b.top)/b.height*R))};mode='patch';
+    document.getElementById('lzmode').textContent='Show this channel\'s map';all();};
+  document.getElementById('lzch').oninput=()=>{all();};
+  document.getElementById('lzmode').onclick=()=>{mode=mode==='patch'?'chan':'patch';
+    document.getElementById('lzmode').textContent=mode==='chan'?'Back to patches':'Show this channel\'s map';all();};
+  all();
+})();
+
+/* ---------- section 9: rounding ---------- */
+(function(){
+  const s=document.getElementById('roundsvg'),X=v=>380+v*48;
+  s.appendChild(el('line',{x1:X(-7.5),y1:80,x2:X(7.5),y2:80,stroke:'#888'}));
+  for(let k=-7;k<=7;k++){s.appendChild(el('line',{x1:X(k),y1:75,x2:X(k),y2:85,stroke:'#888'}));s.appendChild(el('text',{x:X(k),y:102,'text-anchor':'middle','font-size':12},k));}
+  s.appendChild(el('rect',{x:X(-0.5),y:70,width:48,height:20,fill:'rgba(224,123,0,.15)'}));
+  [[0.3,'#e07b00'],[-0.4,'#e07b00'],[2.6,'#8a7cc4'],[7.3,'#8a7cc4'],[-3.2,'#8a7cc4']].forEach(([v,c],i)=>{
+    const r=Math.round(v),y0=30+(i%2)*14;
+    s.appendChild(el('circle',{cx:X(v),cy:y0,r:5,fill:c}));
+    s.appendChild(el('text',{x:X(v),y:y0-9,'text-anchor':'middle','font-size':11},v));
+    s.appendChild(el('line',{x1:X(v),y1:y0+5,x2:X(r),y2:76,stroke:c,'stroke-width':1.3,'marker-end':'url(#ah)'}));
+  });
+  s.appendChild(el('text',{x:X(0),y:122,'text-anchor':'middle','font-size':11,opacity:.7},'everything in the shaded band becomes 0'));
+})();
+
+/* ---------- section 10: probability table ---------- */
+const VALS=[-2,-1,0,1,2],CNT=[18,150,1200,150,18],TOT=1536;
+let ptMode=1;
+function ptRender(){
+  const P=ptMode===1?CNT.map(n=>n/TOT):[0.2,0.2,0.2,0.2,0.2];
+  const d=document.getElementById('ptbars');d.innerHTML='';
+  let total=0,rows=[];
+  VALS.forEach((v,i)=>{const bits=-Math.log2(P[i]);total+=CNT[i]*bits;
+    rows.push(`value ${v<0?v:' '+v}: appears ${String(CNT[i]).padStart(4)} times × ${bits.toFixed(2)} bits = ${(CNT[i]*bits).toFixed(0)}`);
+    const b=document.createElement('div');b.className='bar';
+    b.innerHTML=`<span>p = ${P[i].toFixed(3)}</span><span style="color:var(--orange)">${bits.toFixed(2)} bits</span><div class="b" style="height:${Math.max(3,P[i]*120)}px;background:var(--teal);width:56px"></div><span>${v}</span>`;
+    d.appendChild(b);});
+  document.getElementById('ptout').innerHTML=rows.join('<br>')+`<br><b>Total for the channel: ${Math.round(total).toLocaleString()} bits</b> (${(total/TOT).toFixed(2)} bits per value)`+
+    (ptMode===1?'<br>This matched table reaches the lowest possible cost for these values (the entropy).':'<br>The flat table wastes bits: common zeros cost as much as rare ±2.');
+}
+document.getElementById('pt1').onclick=()=>{ptMode=1;setBtn('pt1','pt2',true);ptRender();};
+document.getElementById('pt2').onclick=()=>{ptMode=2;setBtn('pt1','pt2',false);ptRender();};
+ptRender();
+
+/* ---------- bell curve maths ---------- */
+function erf(x){const s=x<0?-1:1;x=Math.abs(x);const t=1/(1+0.3275911*x);
+  const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
+function Phi(x){return 0.5*(1+erf(x/Math.SQRT2));}
+function pr(r,sig){return Math.max(1e-9,Phi((r+0.5)/sig)-Phi((r-0.5)/sig));}
+
+/* ---------- section 11: calm vs busy ---------- */
+(function(){
+  const s=document.getElementById('histsvg');
+  const panels=[['calm area (sky)',0.4,'#1d9e75'],['busy area (texture)',2.5,'#8a7cc4'],['one shared table for both',1.8,'#999']];
+  panels.forEach((pp,pi)=>{
+    const [name,sig,col]=pp,ox=20+pi*280,base=165;
+    s.appendChild(el('text',{x:ox+120,y:18,'text-anchor':'middle','font-size':13,'font-weight':600},name));
+    for(let r=-5;r<=5;r++){
+      const p=pi===2?0.5*pr(r,0.4)+0.5*pr(r,2.5):pr(r,sig),h=p*135,x=ox+(r+5)*22;
+      const rc=el('rect',{x:x,y:base-h,width:18,height:Math.max(1,h),fill:col});
+      rc.appendChild(el('title',{},`value ${r}: p = ${p.toFixed(3)}, ${(-Math.log2(p)).toFixed(1)} bits`));s.appendChild(rc);
+      if(r%5===0)s.appendChild(el('text',{x:x+9,y:base+14,'text-anchor':'middle','font-size':11},r));
+    }
+    const p0=pi===2?0.5*pr(0,0.4)+0.5*pr(0,2.5):pr(0,sig);
+    s.appendChild(el('text',{x:ox+120,y:base+34,'text-anchor':'middle','font-size':12},`a 0 here costs ${(-Math.log2(p0)).toFixed(2)} bits`));
+  });
+})();
+
+/* ---------- section 13: bell curve ---------- */
+function bellRender(){
+  const sig=+document.getElementById('bs').value;document.getElementById('bsv').textContent=sig.toFixed(2);
+  document.getElementById('bsnote').textContent=sig<0.4?'  (very sure: calm area)':sig>2?'  (unsure: busy area)':'';
+  const s=document.getElementById('bellsvg');s.innerHTML='';
+  const X=r=>320+r*55,base=170,scale=150;
+  s.appendChild(el('line',{x1:40,y1:base,x2:600,y2:base,stroke:'#999'}));
+  for(let r=-5;r<=5;r++){const p=pr(r,sig),h=Math.min(1,p)*scale;
+    s.appendChild(el('rect',{x:X(r)-18,y:base-h,width:36,height:Math.max(1,h),fill:'rgba(29,158,117,.35)',stroke:'#1d9e75'}));
+    s.appendChild(el('text',{x:X(r),y:base+16,'text-anchor':'middle','font-size':12},r));}
+  let d='',peak=1/(sig*Math.sqrt(2*Math.PI));const k=Math.min(1,0.98/peak);
+  for(let t=-5.5;t<=5.5;t+=0.05){const f=Math.exp(-t*t/(2*sig*sig))*peak*k;d+=(t>-5.5?'L':'M')+X(t)+','+(base-f*scale);}
+  s.appendChild(el('path',{d:d,fill:'none',stroke:'#e07b00','stroke-width':2}));
+  s.appendChild(el('text',{x:320,y:204,'text-anchor':'middle','font-size':12},'residual r = round(y − μ)'));
+  let html='<table><tr><th>Residual r</th>';[0,1,2,3].forEach(r=>html+=`<th>${r===0?'0':'±'+r}</th>`);html+='</tr><tr><td>Probability p</td>';
+  [0,1,2,3].forEach(r=>html+=`<td>${pr(r,sig).toFixed(4)}</td>`);html+='</tr><tr><td>Bits = −log₂ p</td>';
+  [0,1,2,3].forEach(r=>html+=`<td><b>${(-Math.log2(pr(r,sig))).toFixed(2)}</b></td>`);html+='</tr></table>';
+  document.getElementById('bellout').innerHTML=html;
+}
+document.getElementById('bs').oninput=bellRender;bellRender();
+})();
+</script>
+</body>
+</html>
