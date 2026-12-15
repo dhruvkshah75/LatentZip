@@ -313,4 +313,5 @@ Learning-rate findings, which Day 6's `train.py` should reuse:
 
 - `6f80003`: GDN / IGDN in g_a and g_s.
 - `b25e7fc`: factorized entropy model.
+- `9e2b042`: FactorizedPrior, rate-distortion loss, one-batch check and this log.
 
