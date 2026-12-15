@@ -227,6 +227,124 @@ $$
 
 ---
 
+## 6b. What layer 1 trades, and why the weights fit any image size
+
+This section answers three questions that come up once sections 4–6 make sense.
+
+### Which way the connections go
+
+A common mix-up is "75 neurons are connected to one neuron". The direction is the other way:
+
+- One **output** neuron receives **75 pixel values** (a 5×5 square through R, G and B). It has 75 weights.
+- At each position there are **128 output neurons**, one for each filter. All 128 read the **same** 75 input values, and each gives its own number.
+
+So at every position, layer 1 turns 75 input numbers into 128 output numbers:
+
+$$
+\underbrace{5 \times 5 \times 3}_{75 \text{ inputs}} \;\longrightarrow\; \underbrace{128}_{\text{one number per filter}}
+$$
+
+Each of the 128 numbers goes into a different output channel, at the same row and column.
+
+### The trade-off: less "where", more "what"
+
+Each encoder layer changes the tensor in two ways at the same time:
+
+- **The grid gets smaller** (stride 2). Each grid cell now stands for a larger area of the image, so the exact pixel position is described less directly.
+- **The channels increase** (3 → 128). Each grid cell now has many numbers that describe what is in its area.
+
+So, yes: the network gives up spatial resolution and gains features. Two details make this trade-off work without losing the image:
+
+1. **Position is not thrown away. It moves into the features.** The coarse position is still the cell's row and column. The fine position inside the cell is carried by the feature values. For example, one filter can respond to "edge in the left part of my 5×5 square" and another to "edge in the right part". The filter positions also overlap (the square is 5 wide, positions are 2 apart), so neighbouring cells share pixels.
+2. **The early layers do not shrink the data.** For a Kodak image, the input has $3 \times 512 \times 768 \approx 1.2$ million numbers, but the output of layer 1 has $128 \times 256 \times 384 \approx 12.6$ million (about 10.7× more). After layer 2 it is still about 2.7× more. The total becomes smaller only in layers 3 and 4. So the network first spreads the information out into many features, and then packs it into the latent.
+
+### How the output is stored
+
+For a 256×256 training crop, the output of layer 1 has shape (1, 128, 128, 128). Two of those 128s mean different things:
+
+| Dimension | Value | Meaning |
+|---|---|---|
+| C | 128 | number of filters = number of channels |
+| H | 128 | rows: 256 / 2 |
+| W | 128 | columns: 256 / 2 |
+
+The two values are equal here only by chance. For the 768×512 Kodak image, the same layer gives (1, 128, 256, 384): C is still 128, but H and W change.
+
+You can read the tensor as 128 grids of 128×128, or as 128×128 positions with a list of 128 numbers at each position. Both readings describe the same numbers.
+
+### Why W does not depend on the image size
+
+Only four words are used below: **filter**, **pixel values**, **position** and **channel**.
+
+- **75** = the number of pixel values the filter reads at one position: a 5×5 square through 3 colours, $5 \times 5 \times 3 = 75$. Each filter has one weight per pixel value, so 75 weights.
+- **Position** = one place where the filter sits on the image. With stride 2, the positions are 2 pixels apart.
+- **L** = how many positions there are. Each position gives one output cell, so L is also the number of cells in one output channel.
+
+In a **fully connected** layer, every weight belongs to one fixed pixel. A larger image has more pixels, so it would need more weights. Those weights fit only one image size.
+
+In a **convolution**, the weights belong to the filter, not to a pixel. The weight shape is
+
+$$
+(128,\ 3,\ 5,\ 5)
+$$
+
+128 filters, each 3 × 5 × 5 = 75 weights. There is no image height or width in this shape. A larger image only has **more positions**.
+
+### The same calculation as one matrix multiplication
+
+Small example: an 8×8 image, stride 2. The filter sits at 4 positions across and 4 down, so
+
+$$
+L = 4 \times 4 = 16
+$$
+
+1. **The weights $W$:** write the 75 weights of each filter as one row. 128 filters give 128 rows: $W$ is **128 × 75**.
+2. **The pixel values:** at each of the 16 positions, write the 75 pixel values under the filter as one column. 16 positions give 16 columns: a table of **75 × 16**.
+3. **Multiply:** row $k$ of $W$ times column $j$ (pair by pair, then add, then add the bias of filter $k$) gives one number: the output of filter $k$ at position $j$. This is the same calculation as in section 4.
+
+$$
+\underbrace{(128 \times 75)}_{W:\ \text{filters} \times \text{weights}} \cdot \underbrace{(75 \times 16)}_{\text{pixel values} \times \text{positions}} = \underbrace{(128 \times 16)}_{\text{channels} \times \text{positions}}
+$$
+
+4. **Back to channels:** each row of the result is one channel with 16 values. Arrange them as 4 × 4. Result: 128 channels, each 4 × 4.
+
+![Convolution as one matrix multiplication](images/6-conv-as-matmul.svg)
+
+For a real image, only L changes. Every column still has 75 pixel values, so $W$ stays the same:
+
+| Image | Positions L | W |
+|---|---|---|
+| 8 × 8 | 4 × 4 = 16 | 128 × 75 |
+| 256 × 256 crop | 128 × 128 = 16,384 | 128 × 75 |
+| 768 × 512 Kodak image | 256 × 384 = 98,304 | 128 × 75 |
+
+Later layers work the same way. In layer 2, the filter reads $5 \times 5 \times 128 = 3200$ values at each position (a 5×5 square through all 128 channels of layer 1). So its $W$ is $128 \times 3200$, again for any image size.
+
+You can check this yourself. `F.unfold` builds the table of pixel values (one column per position), and the result matches `nn.Conv2d`:
+
+```python
+import torch, torch.nn.functional as F
+from torch import nn
+
+conv = nn.Conv2d(3, 128, 5, stride=2, padding=2)
+for H, W in [(8, 8), (256, 256), (512, 768)]:
+    x = torch.rand(1, 3, H, W)
+    ref = conv(x)                                         # (1, 128, H/2, W/2)
+    cols = F.unfold(x, 5, padding=2, stride=2)            # (1, 75, L): 75 pixel values per position
+    out = conv.weight.view(128, 75) @ cols[0] + conv.bias[:, None]   # (128, L)
+    out = out.view(1, 128, *ref.shape[2:])
+    print(H, W, "L =", cols.shape[2], torch.allclose(out, ref, atol=1e-4))   # True each time
+```
+
+### What this means for LatentZip
+
+- **One trained model works on every image size.** You train on 256×256 crops, and you test on 768×512 Kodak images with the same weights. A network made only of convolutions is called **fully convolutional**.
+- **The only size rule** is the one from `pad_to`: height and width must be multiples of 16 (64 once the hyperprior exists), so that every stride-2 step divides evenly.
+- **What does grow with the image** is $L$: the memory, the compute time, and the size of the latent. So a larger image gives a larger latent and a larger file, as it should.
+- **The limit:** each output value sees only its receptive field (61×61 pixels after layer 4), not the whole image. For compression this is fine, because nearby pixels hold most of the useful information.
+
+---
+
 ## 7. The activation: ReLU
 
 After each convolution (except the last one), the code applies `nn.ReLU()`. **ReLU** (rectified linear unit) is a simple rule applied to every number on its own:
@@ -414,7 +532,9 @@ class Autoencoder(nn.Module):
 | Filter / kernel | The weights of one convolution neuron, shape (cin, 5, 5) |
 | Convolution | Sliding one filter over the input and computing one number at each position |
 | Weight sharing | The same filter is used at every position |
-| Stride | How far the window moves each step; 2 halves the size |
+| Window | The 5×5 square of pixel values under the filter at one position (through all input channels) |
+| Position | One place where the filter sits on the image; L = number of positions |
+| Stride | How far the filter moves between positions; 2 halves the size |
 | Padding | Zeros added at the border so the window fits at the edges |
 | Feature map | The grid made by one filter; equals one output channel |
 | Activation (ReLU, later GDN) | Non-linear step between layers; ReLU sets negatives to 0 |
