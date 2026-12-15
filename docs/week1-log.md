@@ -6,12 +6,12 @@ What was built in Week 1 (Days 1–7 of [the 3-week plan](3-week-plan.md)), what
 
 | Day | Topic | Status |
 | --- | --- | --- |
-| 1 | Setup, datasets, image ↔ tensor round trip | Done, except Kaggle |
+| 1 | Setup, datasets, image ↔ tensor round trip | Done (Kaggle 2× T4 confirmed on Day 6) |
 | 2 | Metrics and JPEG/WebP baselines | Done |
-| 3 | Training crops (CompressAI check dropped) | Done, except publishing the Kaggle dataset |
+| 3 | Training crops (CompressAI check dropped) | Done (dataset `dhruvkshah75/div2k-latentzip-training`) |
 | 4 | Plain autoencoder (g_a, g_s) | Done |
 | 5 | GDN, factorized prior and rate-distortion loss | Done |
-| 6 | Kaggle training workflow | Not started |
+| 6 | Kaggle training workflow | Done; λ = 0.013 run launched |
 | 7 | Mean-scale hyperprior code, gate M1 | Not started |
 
 ## Day 1: setup and the image ↔ tensor round trip
@@ -314,4 +314,55 @@ Learning-rate findings, which Day 6's `train.py` should reuse:
 - `6f80003`: GDN / IGDN in g_a and g_s.
 - `b25e7fc`: factorized entropy model.
 - `9e2b042`: FactorizedPrior, rate-distortion loss, one-batch check and this log.
+
+## Day 6: Kaggle training workflow
+
+Both "done when" checks pass: a T4 runs **6.4 steps/s** with AMP, and a run killed with SIGKILL and resumed continues its loss curve with no jump. The 4-hour λ = 0.013 run is launched.
+
+### Step vs epoch
+
+- One **step**: one batch of 16 crops through the model and one optimiser update.
+- One **epoch**: every training crop once, 39,800 / 16 = 2,487 steps. Training is counted in steps; the long run is 90,000 steps ≈ 36 epochs.
+
+### Training script
+
+[`scripts/train.py`](../scripts/train.py) trains `FactorizedPrior` with `loss = bpp + λ·255²·MSE`.
+
+```
+python scripts/train.py --crops /kaggle/input --out /kaggle/working/run --lmbda 0.013 --steps 90000 --max-hours 4.5
+```
+
+- **Validation:** crops are `<photo>_<k>.png`; every crop of the last 4 photos (0797–0800) is left out of training, and crop `_000` of each is scored every `--log-every` steps with rounded latents and 8-bit output, like a real decode.
+- **AMP:** g_a / g_s convolutions run in float16 on CUDA. GDN's norm (`x²` overflows float16 above |x| = 256) and the whole entropy model (tiny likelihoods round to 0 in float16) are forced to float32 in `layers.py` and `entropy.py`. GradScaler, gradient clipping at norm 1.
+- **Learning rates:** 1e-4 for g_a / g_s, 1e-2 for the entropy CDFs (Day 5 finding), both ×0.1 for the last 10% of steps.
+- **Checkpoint:** `last.pt` (model, optimiser, scaler, step, args) every 30 minutes and on exit, written to a temp file then renamed. `--resume PATH` continues; rows of `log.csv` after the checkpoint's step are dropped so steps never repeat.
+- **Outputs:** `log.csv` (step, train/val loss, bpp, PSNR, lr, steps/s, hours), `train_batch.png`, `val_NNNNNNN.png` (top: originals, bottom: decoded).
+- Plan changes: command-line flags instead of a config file (the args are saved in every checkpoint). The quantiles and aux loss were dropped. They only serve the range coder and can be fitted from the trained CDFs in Week 2 without retraining.
+
+### Kaggle runs
+
+Notebooks clone the repo at a fixed commit (`1fe74eb`) with internet on, and read the crops dataset `dhruvkshah75/div2k-latentzip-training` (it mounts at `/kaggle/input/datasets/dhruvkshah75/div2k-latentzip-training`, 40,000 loose PNGs).
+
+**Benchmark and kill/resume** ([`latentzip-day6-benchmark`](https://www.kaggle.com/code/dhruvkshah75/latentzip-day6-benchmark), version 1, 12 minutes):
+
+| Run | Steps/s on a T4 | Steps in 4 h |
+| --- | --- | --- |
+| float32 | 3.8 | ≈ 55,000 |
+| AMP | 6.4 | ≈ 92,000 |
+
+AMP is 1.7× faster on the T4 (only 1.1× on the RTX 3050 laptop: 4.2 vs 3.8 steps/s). The learning curves are the same.
+
+Kill/resume: the run checkpointed every minute and was killed after 5 minutes (`timeout -s KILL 300`, exit code 137) at about step 1,880. The last checkpoint was step 1,526. The resumed run logged train loss 4.85 and val PSNR 22.72 dB at step 1,550. Before the kill, step 1,550 had 4.69 and 22.63 dB. The run went on to val PSNR 24.7 dB at step 3,400. The plot (`resume_curve.png` in the output) shows no jump at the kill line.
+
+After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settles within about 200 steps; after that the gains come from PSNR.
+
+**Long run** ([`latentzip-factorized-l0013`](https://www.kaggle.com/code/dhruvkshah75/latentzip-factorized-l0013), version 1): λ = 0.013, batch 16, 90,000 steps, LR drop at 81,000, `--max-hours 4.5`. Results are added here when it finishes.
+
+### Tests
+
+24 pass (2 new, [`tests/test_train.py`](../tests/test_train.py)): the split holds out whole photos, and a run whose checkpoint is set back to step 2 resumes and logs steps 1–6 once each.
+
+### Commits
+
+- `1fe74eb`: `train.py`, float32 guards for GDN and the entropy model, tests.
 
