@@ -25,3 +25,9 @@ def test_round_ste_rounds_forward_and_passes_gradient_back():
     assert torch.equal(y_hat, torch.round(y.detach()))
     y_hat.sum().backward()
     assert torch.equal(y.grad, torch.ones_like(y))
+
+
+def test_totals_with_gdn_match_the_roadmap():
+    model = Autoencoder()
+    assert sum(p.numel() for p in model.g_a.parameters()) == 1_493_312  # roadmap: g_a ~ 1.49M
+    assert sum(p.numel() for p in model.g_s.parameters()) == 1_493_123  # roadmap: g_s ~ 1.49M

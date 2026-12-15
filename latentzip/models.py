@@ -13,6 +13,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from latentzip.layers import GDN, IGDN
+
 N, M = 128, 192  # channels inside g_a / g_s, channels of the latent y
 
 
@@ -28,14 +30,12 @@ def deconv(cin: int, cout: int) -> nn.ConvTranspose2d:
 
 def analysis_transform(n: int = N, m: int = M) -> nn.Sequential:
     """g_a: image (B, 3, H, W) -> latent y (B, m, H/16, W/16). No activation at the end."""
-    # shortcut: ReLU stands in for GDN, swap in latentzip.layers.GDN once it exists
-    return nn.Sequential(conv(3, n), nn.ReLU(), conv(n, n), nn.ReLU(), conv(n, n), nn.ReLU(), conv(n, m))
+    return nn.Sequential(conv(3, n), GDN(n), conv(n, n), GDN(n), conv(n, n), GDN(n), conv(n, m))
 
 
 def synthesis_transform(n: int = N, m: int = M) -> nn.Sequential:
     """g_s: y_hat (B, m, h, w) -> image (B, 3, 16h, 16w). Output is not clamped to [0, 1]."""
-    # shortcut: ReLU stands in for IGDN, swap in latentzip.layers.IGDN once it exists
-    return nn.Sequential(deconv(m, n), nn.ReLU(), deconv(n, n), nn.ReLU(), deconv(n, n), nn.ReLU(), deconv(n, 3))
+    return nn.Sequential(deconv(m, n), IGDN(n), deconv(n, n), IGDN(n), deconv(n, n), IGDN(n), deconv(n, 3))
 
 
 def round_ste(y: torch.Tensor) -> torch.Tensor:
