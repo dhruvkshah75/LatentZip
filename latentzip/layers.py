@@ -42,9 +42,12 @@ class GDN(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         c = x.shape[1]
-        # a 1x1 conv computes beta_i + sum_j gamma_ij * x_j^2 at every spot at once
-        norm = F.conv2d(x * x, self.gamma.view(c, c, 1, 1), self.beta)
-        return x * torch.sqrt(norm) if self.inverse else x * torch.rsqrt(norm)
+        # float32 even under AMP: x^2 overflows float16 (max 65504) once |x| > 256
+        with torch.autocast(x.device.type, enabled=False):
+            x = x.float()
+            # a 1x1 conv computes beta_i + sum_j gamma_ij * x_j^2 at every spot at once
+            norm = F.conv2d(x * x, self.gamma.view(c, c, 1, 1), self.beta)
+            return x * torch.sqrt(norm) if self.inverse else x * torch.rsqrt(norm)
 
 
 class IGDN(GDN):

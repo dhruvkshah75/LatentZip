@@ -61,7 +61,9 @@ class FactorizedDensity(nn.Module):
         # floor the value, but keep the gradient, so the rate can still pull far-off values back in
         return p + (p.clamp_min(LIKELIHOOD_MIN) - p).detach()
 
+    @torch.autocast("cuda", enabled=False)  # float16 would round tiny likelihoods to 0: bits must be float32
     def forward(self, y: torch.Tensor):
+        y = y.float()
         if self.training:
             y_hat = y + torch.empty_like(y).uniform_(-0.5, 0.5)
         else:
