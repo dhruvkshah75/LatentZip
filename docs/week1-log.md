@@ -11,7 +11,7 @@ What was built in Week 1 (Days 1–7 of [the 3-week plan](3-week-plan.md)), what
 | 3 | Training crops (CompressAI check dropped) | Done (dataset `dhruvkshah75/div2k-latentzip-training`) |
 | 4 | Plain autoencoder (g_a, g_s) | Done |
 | 5 | GDN, factorized prior and rate-distortion loss | Done |
-| 6 | Kaggle training workflow | Done; λ = 0.013 run launched |
+| 6 | Kaggle training workflow | Done; λ = 0.013 run: 0.583 bpp, 30.27 dB (val) |
 | 7 | Mean-scale hyperprior code, gate M1 | Not started |
 
 ## Day 1: setup and the image ↔ tensor round trip
@@ -317,7 +317,7 @@ Learning-rate findings, which Day 6's `train.py` should reuse:
 
 ## Day 6: Kaggle training workflow
 
-Both "done when" checks pass: a T4 runs **6.4 steps/s** with AMP, and a run killed with SIGKILL and resumed continues its loss curve with no jump. The 4-hour λ = 0.013 run is launched.
+Both "done when" checks pass: a T4 runs **6.4 steps/s** with AMP, and a run killed with SIGKILL and resumed continues its loss curve with no jump. The 4-hour λ = 0.013 run finished at 0.583 bpp and 30.27 dB on the held-out crops.
 
 ### Step vs epoch
 
@@ -356,7 +356,21 @@ Kill/resume: the run checkpointed every minute and was killed after 5 minutes (`
 
 After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settles within about 200 steps; after that the gains come from PSNR.
 
-**Long run** ([`latentzip-factorized-l0013`](https://www.kaggle.com/code/dhruvkshah75/latentzip-factorized-l0013), version 1): λ = 0.013, batch 16, 90,000 steps, LR drop at 81,000, `--max-hours 4.5`. Results are added here when it finishes.
+**Long run** ([`latentzip-factorized-l0013`](https://www.kaggle.com/code/dhruvkshah75/latentzip-factorized-l0013), version 1): λ = 0.013, batch 16, 90,000 steps, LR drop at 81,000, `--max-hours 4.5`. Finished all 90,000 steps (≈ 36 epochs) in 4.21 h at 6.3–6.4 steps/s.
+
+| Step | Val bpp | Val PSNR |
+| --- | --- | --- |
+| 1,000 | 0.607 | 21.75 dB |
+| 10,000 | 0.724 | 28.29 dB |
+| 30,000 | 0.626 | 29.53 dB |
+| 60,000 | 0.593 | 29.88 dB |
+| 81,000 (LR ×0.1) | 0.582 | 30.14 dB |
+| **90,000** | **0.583** | **30.27 dB** |
+
+- bpp first rises to ≈ 0.72 around step 12,000, then falls steadily as the entropy model catches up; PSNR keeps climbing the whole run.
+- The LR drop adds ≈ 0.1–0.15 dB. Train and val curves overlap, so no overfitting; bpp is smooth, so `--lr-entropy 1e-3` is not needed.
+- These are 4 DIV2K validation crops, not Kodak; the Kodak comparison is Day 7.
+- Weights: `checkpoints/factorized_l0013.pt` (gitignored; copy of `last.pt`). Full output in `runs/factorized_l0013/`. Load with `FactorizedPrior().load_state_dict(torch.load(path, weights_only=False)["model"])`.
 
 ### Tests
 
