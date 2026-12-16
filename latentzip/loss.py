@@ -21,8 +21,12 @@ class RateDistortionLoss(nn.Module):
         self.lmbda = lmbda
 
     def forward(self, out: dict, x: torch.Tensor) -> dict:
-        """out is a model's output dict (x_hat, likelihoods); x is the input batch (B, 3, H, W)."""
+        """out is a model's output dict; x is the input batch (B, 3, H, W).
+
+        out["likelihoods"] is one tensor, or a dict of them (hyperprior: y and z); all their bits count.
+        """
         b, _, h, w = x.shape
-        bpp = -torch.log2(out["likelihoods"]).sum() / (b * h * w)
+        ls = out["likelihoods"]
+        bpp = sum(-torch.log2(l).sum() for l in (ls.values() if isinstance(ls, dict) else [ls])) / (b * h * w)
         mse = torch.mean((out["x_hat"] - x) ** 2)
         return {"loss": bpp + self.lmbda * 255**2 * mse, "bpp": bpp, "mse": mse}

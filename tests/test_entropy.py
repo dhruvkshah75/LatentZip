@@ -51,3 +51,36 @@ def test_learns_a_gaussian_down_to_its_entropy():
     density.eval()
     bits = -torch.log2(density(3 * torch.randn(1, 1, 1, 100_000))[1]).mean().item()
     assert abs(bits - 3.63) < 0.05, bits
+
+
+def test_gaussian_likelihoods_sum_to_one_and_follow_the_mean():
+    from latentzip.entropy import GaussianConditional
+
+    means = torch.tensor([0.0, 0.3, -7.6, 40.2]).view(1, 4, 1, 1)
+    scales = torch.tensor([0.01, 0.5, 3.0, 50.0]).view(1, 4, 1, 1)  # 0.01 is below the floor and gets raised
+    k = integer_grid(4, r=400)
+    total = GaussianConditional.likelihood(k + means, scales, means).sum(dim=-1).flatten()
+    assert torch.allclose(total, torch.ones(4), atol=1e-4)
+    gc = GaussianConditional().eval()
+    y = means + 5 * torch.randn(1, 4, 1, 100)
+    y_hat, _ = gc(y, scales.expand_as(y), means.expand_as(y))
+    d = y_hat - means
+    assert torch.allclose(d, d.round(), atol=1e-5)  # eval: stores the integer y - mean
+
+
+def test_lower_bound_lets_sigma_climb_off_the_floor():
+    from latentzip.entropy import SCALE_MIN, LowerBound
+
+    s = torch.tensor([0.01, 0.01, 1.0], requires_grad=True)
+    LowerBound.apply(s, SCALE_MIN).mul(torch.tensor([-1.0, 1.0, 1.0])).sum().backward()
+    assert s.grad.tolist() == [-1.0, 0.0, 1.0]  # below the floor: only "go up" gets through
+
+
+def test_scale_index_rounds_sigma_up_to_a_table_entry():
+    from latentzip.entropy import SCALE_TABLE, scale_index
+
+    assert len(SCALE_TABLE) == 64 and abs(SCALE_TABLE[0] - 0.11) < 1e-6 and abs(SCALE_TABLE[-1] - 256) < 1e-3
+    s = torch.tensor([0.0, 0.11, 1.0, 300.0])
+    i = scale_index(s)
+    assert i[0] == 0 and i[1] == 0 and i[3] == 63
+    assert SCALE_TABLE[i[2] - 1] < 1.0 <= SCALE_TABLE[i[2]]

@@ -69,3 +69,54 @@ class FactorizedDensity(nn.Module):
         else:
             y_hat = torch.round(y)
         return y_hat, self.likelihood(y_hat)
+
+
+SCALE_MIN = 0.11  # smallest sigma: below it nearly all mass is on one integer and the gradient vanishes
+SCALE_TABLE = torch.exp(torch.linspace(torch.log(torch.tensor(SCALE_MIN)), torch.log(torch.tensor(256.0)), 64))
+
+
+class LowerBound(torch.autograd.Function):
+    """max(x, bound). Backward lets the gradient through when it would raise x, so x can leave the floor."""
+
+    @staticmethod
+    def forward(ctx, x, bound):
+        ctx.save_for_backward(x)
+        ctx.bound = bound
+        return x.clamp_min(bound)
+
+    @staticmethod
+    def backward(ctx, grad):
+        (x,) = ctx.saved_tensors
+        return grad * ((x >= ctx.bound) | (grad < 0)), None
+
+
+class GaussianConditional(nn.Module):
+    """Every value of y gets its own Gaussian N(mean, scale), predicted by the hyperprior.
+
+        p(k) = Phi((k - mean + 1/2) / scale) - Phi((k - mean - 1/2) / scale)
+
+    forward(y, scales, means) -> (y_hat, likelihoods), all shaped like y. y_hat is y plus noise
+    in training and round(y - mean) + mean in eval: what the file stores is the integer y - mean.
+    """
+
+    @staticmethod
+    def likelihood(y_hat, scales, means):
+        scales = LowerBound.apply(scales, SCALE_MIN)
+        v = (y_hat - means).abs()  # symmetric: work in the left tail, where float32 keeps small masses
+        cdf = lambda t: 0.5 * torch.erfc(-t / 2**0.5)
+        p = cdf((0.5 - v) / scales) - cdf((-0.5 - v) / scales)
+        return p + (p.clamp_min(LIKELIHOOD_MIN) - p).detach()
+
+    @torch.autocast("cuda", enabled=False)
+    def forward(self, y, scales, means):
+        y, scales, means = y.float(), scales.float(), means.float()
+        if self.training:
+            y_hat = y + torch.empty_like(y).uniform_(-0.5, 0.5)
+        else:
+            y_hat = torch.round(y - means) + means
+        return y_hat, self.likelihood(y_hat, scales, means)
+
+
+def scale_index(scales: torch.Tensor) -> torch.Tensor:
+    """Which of the 64 coding tables each sigma uses: the smallest table entry >= sigma (Day 10's coder)."""
+    return torch.bucketize(scales, SCALE_TABLE).clamp_max(len(SCALE_TABLE) - 1)

@@ -44,3 +44,18 @@ def test_factorized_prior_shapes_rounding_and_size():
     model.eval()
     y_hat = model(x)["y_hat"]
     assert torch.equal(y_hat, y_hat.round())  # eval: the integers a file would store
+
+
+def test_mean_scale_hyperprior_shapes_and_gradients():
+    from latentzip.loss import RateDistortionLoss
+    from latentzip.models import MeanScaleHyperprior
+
+    model = MeanScaleHyperprior()
+    assert sum(p.numel() for p in model.parameters()) == 7_027_619  # g_a, g_s as before + h_a 1.04M + h_s 2.99M
+    x = torch.rand(2, 3, 70, 100)
+    out = model(x)
+    assert out["x_hat"].shape == x.shape
+    assert out["y_hat"].shape == out["likelihoods"]["y"].shape == (2, 192, 8, 8)
+    assert out["likelihoods"]["z"].shape == (2, 128, 2, 2)  # z is 4x smaller than y on each side
+    RateDistortionLoss()(out, x)["loss"].backward()
+    assert all(p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters())

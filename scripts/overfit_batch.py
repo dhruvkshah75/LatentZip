@@ -1,4 +1,4 @@
-"""Sanity check: train FactorizedPrior on one fixed batch and watch loss and bpp fall.
+"""Sanity check: train a model (--model factorized | hyperprior) on one fixed batch and watch loss and bpp fall.
 
     .venv/bin/python scripts/overfit_batch.py   # --crops data/crops_local --steps 500 --lmbda 0.013
 
@@ -16,12 +16,13 @@ import torch
 
 from latentzip.codec import load_image
 from latentzip.loss import RateDistortionLoss
-from latentzip.models import FactorizedPrior
+from latentzip.models import MODELS
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--crops", default="data/crops_local")
+    ap.add_argument("--model", default="factorized", choices=list(MODELS))
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--steps", type=int, default=500)
     ap.add_argument("--lr", type=float, default=1e-4)
@@ -33,7 +34,7 @@ def main():
     torch.manual_seed(0)
     paths = sorted(Path(args.crops).glob("*.png"))[: args.batch]
     x = torch.cat([load_image(p) for p in paths]).to(device)
-    model = FactorizedPrior().to(device)
+    model = MODELS[args.model]().to(device)
     criterion = RateDistortionLoss(args.lmbda)
     entropy = list(model.entropy.parameters())
     others = [p for n, p in model.named_parameters() if not n.startswith("entropy.")]

@@ -9,13 +9,14 @@ Inputs are padded to a multiple of 64 and the output is cropped back.
 - `Autoencoder`: rounds with a straight-through gradient; trained on reconstruction error only.
 - `FactorizedPrior`: adds the entropy model between g_a and g_s, so the latent has a cost in
   bits and the model can be trained on rate + distortion.
+- `MeanScaleHyperprior`: also sends a small side latent z that predicts a Gaussian per value of y.
 """
 
 import torch
 import torch.nn.functional as F
 from torch import nn
 
-from latentzip.entropy import FactorizedDensity
+from latentzip.entropy import FactorizedDensity, GaussianConditional
 from latentzip.layers import GDN, IGDN
 
 N, M = 128, 192  # channels inside g_a / g_s, channels of the latent y
@@ -98,3 +99,40 @@ class FactorizedPrior(nn.Module):
         y_hat, likelihoods = self.entropy(y)
         x_hat = self.g_s(y_hat)[..., :h, :w]  # crop the padding back off
         return {"x_hat": x_hat, "y_hat": y_hat, "likelihoods": likelihoods}
+
+
+class MeanScaleHyperprior(nn.Module):
+    """FactorizedPrior plus a second, small autoencoder on y (Minnen et al. 2018, mean-scale, no context).
+
+        y (M, H/16) --h_a--> z (N, H/64) --round--> z_hat --h_s--> scales, means (M, H/16 each)
+
+    z_hat is stored first, with the factorized density. The decoder runs h_s on it to get a mean
+    and scale for every value of y, and y is stored with those Gaussians: values the network can
+    predict cost few bits. z is the "side information"; its density is the "hyperprior".
+
+    forward(x) returns {"x_hat": same shape as x, "y_hat": what g_s decoded,
+     "likelihoods": {"y": p(y_hat), "z": p(z_hat)}}.
+    """
+
+    def __init__(self, n: int = N, m: int = M):
+        super().__init__()
+        self.g_a = analysis_transform(n, m)
+        self.g_s = synthesis_transform(n, m)
+        self.h_a = nn.Sequential(nn.Conv2d(m, n, 3, padding=1), nn.LeakyReLU(), conv(n, n), nn.LeakyReLU(), conv(n, n))
+        self.h_s = nn.Sequential(deconv(n, m), nn.LeakyReLU(), deconv(m, m * 3 // 2), nn.LeakyReLU(),
+                                 nn.Conv2d(m * 3 // 2, 2 * m, 3, padding=1))
+        self.entropy = FactorizedDensity(n)  # named like FactorizedPrior's, so the scripts' LR groups still work
+        self.gaussian = GaussianConditional()
+
+    def forward(self, x: torch.Tensor) -> dict:
+        h, w = x.shape[-2:]
+        y = self.g_a(pad_to(x))
+        z_hat, z_likelihoods = self.entropy(self.h_a(y))
+        scales, means = self.h_s(z_hat).chunk(2, dim=1)
+        _, y_likelihoods = self.gaussian(y, scales, means)  # rate: noisy y in training
+        y_hat = round_ste(y - means) + means  # g_s gets the rounded y a real decoder will have
+        x_hat = self.g_s(y_hat)[..., :h, :w]
+        return {"x_hat": x_hat, "y_hat": y_hat, "likelihoods": {"y": y_likelihoods, "z": z_likelihoods}}
+
+
+MODELS = {"factorized": FactorizedPrior, "hyperprior": MeanScaleHyperprior}

@@ -1,4 +1,4 @@
-"""Train FactorizedPrior (g_a, entropy model, g_s) on the crops with loss = bpp + lambda * 255^2 * MSE.
+"""Train a model (--model factorized | hyperprior) on the crops with loss = bpp + lambda * 255^2 * MSE.
 
     .venv/bin/python scripts/train.py --crops data/crops_local --steps 200        # laptop smoke test
     python scripts/train.py --crops /kaggle/input --out /kaggle/working/run --steps 100000 --max-hours 4
@@ -31,7 +31,7 @@ from torchvision.utils import save_image
 
 from latentzip.codec import load_image
 from latentzip.loss import RateDistortionLoss
-from latentzip.models import FactorizedPrior
+from latentzip.models import MODELS
 
 COLUMNS = "step,train_loss,train_bpp,train_psnr,val_loss,val_bpp,val_psnr,lr,steps_per_s,hours"
 
@@ -72,6 +72,7 @@ def validate(model, criterion, x):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--crops", default="data/crops_local")
+    ap.add_argument("--model", default="factorized", choices=list(MODELS))
     ap.add_argument("--out", default="runs/factorized")
     ap.add_argument("--lmbda", type=float, default=0.013)
     ap.add_argument("--batch", type=int, default=16)
@@ -100,7 +101,7 @@ def main(argv=None):
     loader = DataLoader(Crops(train_paths), batch_size=args.batch, shuffle=True, num_workers=args.workers,
                         drop_last=True, pin_memory=device == "cuda", persistent_workers=args.workers > 0)
 
-    model = FactorizedPrior().to(device)
+    model = MODELS[args.model]().to(device)
     entropy = list(model.entropy.parameters())
     others = [p for n, p in model.named_parameters() if not n.startswith("entropy.")]
     opt = torch.optim.Adam([{"params": others}, {"params": entropy}])
