@@ -372,6 +372,10 @@ After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settle
 - These are 4 DIV2K validation crops, not Kodak; the Kodak comparison is Day 7.
 - Weights: `checkpoints/factorized_l0013.pt` (gitignored; copy of `last.pt`). Full output in `runs/factorized_l0013/`. Load with `FactorizedPrior().load_state_dict(torch.load(path, weights_only=False)["model"])`.
 
+### Try it on any image
+
+[`notebooks/03_try_factorized_codec.ipynb`](../notebooks/03_try_factorized_codec.ipynb): set `IMAGE_PATH`, run all. It loads the weights, encodes and decodes step by step, shows where the bits go, and compares with JPEG and WebP at the same bpp. Its last section runs a whole folder. A first look on Kodak (estimated bits, the formal evaluation is Day 7): **0.534 bpp, 31.29 dB** averaged over the 24 images; kodim23 is 0.349 bpp at 34.94 dB, against JPEG 32.16 dB and WebP 35.27 dB at the same size.
+
 ### Tests
 
 24 pass (2 new, [`tests/test_train.py`](../tests/test_train.py)): the split holds out whole photos, and a run whose checkpoint is set back to step 2 resumes and logs steps 1–6 once each.

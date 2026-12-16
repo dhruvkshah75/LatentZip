@@ -508,6 +508,13 @@ IGDN: y_i = x_i · sqrt(β_i + Σ_j γ_ij · x_j²)</pre>
 <h3>Results on disk</h3>
 <p>Weights: <code>checkpoints/factorized_l0013.pt</code>. Full Kaggle output (log, curves, an image every 5,000 steps): <code>runs/factorized_l0013/</code>. Both are gitignored. Load with <code>FactorizedPrior().load_state_dict(torch.load(path, weights_only=False)["model"])</code>.</p>
 
+<h3>Try it on any image</h3>
+<p><code>notebooks/03_try_factorized_codec.ipynb</code>: set <code>IMAGE_PATH</code>, run all. It loads the weights, encodes and decodes step by step, shows where the bits go, and compares with JPEG and WebP at the same bpp. The last section runs a whole folder.</p>
+<div class="figs">
+<div class="fig"><b>0.534 bpp</b><span>Kodak mean, estimated bits (formal check on Day 7)</span></div>
+<div class="fig"><b>31.29 dB</b><span>Kodak mean PSNR</span></div>
+<div class="fig"><b>34.94 dB</b><span>kodim23 at 0.349 bpp; JPEG 32.16, WebP 35.27 at the same size</span></div>
+</div>
 <h3>Tests</h3>
 <p>24 pass (2 new, <code>tests/test_train.py</code>): the split holds out whole photos, and a run whose checkpoint is set back to step 2 resumes and logs steps 1–6 once each.</p>
 <p>Commits <code>1fe74eb</code> (train.py, float32 guards, tests), <code>c570057</code> and <code>08e1675</code> (log).</p>
