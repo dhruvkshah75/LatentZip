@@ -509,7 +509,7 @@ IGDN: y_i = x_i · sqrt(β_i + Σ_j γ_ij · x_j²)</pre>
 <p>Weights: <code>checkpoints/factorized_l0013.pt</code>. Full Kaggle output (log, curves, an image every 5,000 steps): <code>runs/factorized_l0013/</code>. Both are gitignored. Load with <code>FactorizedPrior().load_state_dict(torch.load(path, weights_only=False)["model"])</code>.</p>
 
 <h3>Try it on any image</h3>
-<p><code>notebooks/03_try_factorized_codec.ipynb</code>: set <code>IMAGE_PATH</code>, run all. It shows the input, the encoded <code>y</code> size, the decoded image, and the raw / original / compressed sizes. (Trimmed on Day 7: the first two notebooks were removed, and this one cut to that single task.)</p>
+<p><code>notebooks/try_factorized_prior.ipynb</code>: set <code>IMAGE_PATH</code>, run all. It shows the input, the encoded <code>y</code> size, the decoded image, and the raw / original / compressed sizes. (Trimmed on Day 7: the first two notebooks were removed, and this one cut to that single task.)</p>
 <div class="figs">
 <div class="fig"><b>0.534 bpp</b><span>Kodak mean, estimated bits (formal check on Day 7)</span></div>
 <div class="fig"><b>31.29 dB</b><span>Kodak mean PSNR</span></div>

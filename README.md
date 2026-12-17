@@ -25,7 +25,7 @@ kaggle kernels output dhruvkshah75/latentzip-factorized-l0013 -p runs/factorized
 cp runs/factorized_l0013/run/last.pt checkpoints/factorized_l0013.pt
 ```
 
-Then open [`notebooks/03_try_factorized_codec.ipynb`](notebooks/03_try_factorized_codec.ipynb), set `IMAGE_PATH`, and run all cells. It shows the input image, the encoded `y` size, the decoded image, and the raw / original / compressed sizes.
+Then open [`notebooks/try_factorized_prior.ipynb`](notebooks/try_factorized_prior.ipynb), set `IMAGE_PATH`, and run all cells. It shows the input image, the encoded `y` size, the decoded image, and the raw / original / compressed sizes.
 
 In code:
 

@@ -374,7 +374,7 @@ After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settle
 
 ### Try it on any image
 
-[`notebooks/03_try_factorized_codec.ipynb`](../notebooks/03_try_factorized_codec.ipynb): set `IMAGE_PATH`, run all. It shows the input, the encoded `y` size, the decoded image, and the raw / original / compressed sizes. (Trimmed on Day 7: the first two notebooks were removed, and this one cut to that single task.) A first look on Kodak (estimated bits, the formal evaluation is Day 7): **0.534 bpp, 31.29 dB** averaged over the 24 images; kodim23 is 0.349 bpp at 34.94 dB, against JPEG 32.16 dB and WebP 35.27 dB at the same size.
+[`notebooks/try_factorized_prior.ipynb`](../notebooks/try_factorized_prior.ipynb): set `IMAGE_PATH`, run all. It shows the input, the encoded `y` size, the decoded image, and the raw / original / compressed sizes. (Trimmed on Day 7: the first two notebooks were removed, and this one cut to that single task.) A first look on Kodak (estimated bits, the formal evaluation is Day 7): **0.534 bpp, 31.29 dB** averaged over the 24 images; kodim23 is 0.349 bpp at 34.94 dB, against JPEG 32.16 dB and WebP 35.27 dB at the same size.
 
 ### Tests
 
