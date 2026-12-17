@@ -94,7 +94,7 @@ ul.todo{padding-left:0;list-style:none}ul.todo li{padding:8px 0;border-bottom:1p
 <header class="band hero">
 <div class="wrap">
 <h1>Week 1: from exact pixels to a codec that counts its own bits</h1>
-<p class="lead">Days 1 to 6 of the 3-week plan are done. The model encodes an image, gives every latent value a probability, and trains on file size plus error together. Trained for 4.2 hours on a Kaggle T4, it reaches 30.27 dB at 0.583 bits per pixel on held-out photos.</p>
+<p class="lead">Week 1 is done. The model encodes an image, gives every latent value a probability, and trains on file size plus error together. Trained for 4.2 hours on a Kaggle T4, it reaches 30.27 dB at 0.583 bits per pixel on held-out photos, and beats JPEG on Kodak by 1.90 dB at the same size. The next model, the hyperprior, is built and tested.</p>
 
 <div class="pipe" aria-label="The LatentZip pipeline, with the day each part was built">
 <a href="#d1" class="dat"><b>x</b>image, 3×H×W<small>Day 1 · load_image</small></a><i>→</i>
@@ -109,7 +109,7 @@ ul.todo{padding-left:0;list-style:none}ul.todo li{padding:8px 0;border-bottom:1p
 <p class="cap">Click a box to jump to the day that built it. Purple boxes are networks, the green box is the probability model, yellow boxes are data.</p>
 
 <div class="strip" aria-label="Progress through week 1">
-<div class="d">Day 1</div><div class="d">Day 2</div><div class="d">Day 3</div><div class="d">Day 4</div><div class="d">Day 5</div><div class="d">Day 6</div><div class="nx">Day 7 next</div>
+<div class="d">Day 1</div><div class="d">Day 2</div><div class="d">Day 3</div><div class="d">Day 4</div><div class="d">Day 5</div><div class="d">Day 6</div><div class="d">Day 7</div>
 </div>
 
 <div class="figs">
@@ -118,13 +118,14 @@ ul.todo{padding-left:0;list-style:none}ul.todo li{padding:8px 0;border-bottom:1p
 <div class="fig"><b>27.83 dB</b><span>Kodak PSNR of the plain autoencoder (Day 4)</span></div>
 <div class="fig"><b>0.68 bpp</b><span>after 50 steps on one batch (Day 5)</span></div>
 <div class="fig"><b>30.27 dB</b><span>at 0.583 bpp, held-out crops, after 90,000 steps (Day 6)</span></div>
-<div class="fig"><b>24</b><span>tests passing</span></div>
+<div class="fig"><b>+1.90 dB</b><span>over JPEG on Kodak at the same bpp: gate M1 passes (Day 7)</span></div>
+<div class="fig"><b>29</b><span>tests passing</span></div>
 </div>
 </div>
 </header>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-<a href="#d1">Day 1</a><a href="#d2">Day 2</a><a href="#d3">Day 3</a><a href="#d4">Day 4</a><a href="#d5">Day 5</a><a href="#d6">Day 6</a><a href="#lam">λ explained</a><a href="#open">Still open</a><a href="#commits">Commits</a>
+<a href="#d1">Day 1</a><a href="#d2">Day 2</a><a href="#d3">Day 3</a><a href="#d4">Day 4</a><a href="#d5">Day 5</a><a href="#d6">Day 6</a><a href="#d7">Day 7</a><a href="#lam">λ explained</a><a href="#open">Still open</a><a href="#commits">Commits</a>
 </div></nav>
 
 <!-- DAY 1 -->
@@ -520,6 +521,98 @@ IGDN: y_i = x_i · sqrt(β_i + Σ_j γ_ij · x_j²)</pre>
 <p>Commits <code>1fe74eb</code> (train.py, float32 guards, tests), <code>c570057</code> and <code>08e1675</code> (log).</p>
 </div></section>
 
+<!-- DAY 7 -->
+<section class="band day" id="d7"><div class="wrap">
+<span class="tag">Day 7 · done</span>
+<h2>Beating JPEG on Kodak, and a hint that makes y cheaper</h2>
+<p class="sum">The Day 6 model beats JPEG on Kodak by <b>1.90 dB at the same file size</b>, so gate M1 passes. The hyperprior is built: on one batch it reaches the same quality with about <b>10% fewer bits</b>.</p>
+
+<h3>Gate M1: the trained model on Kodak</h3>
+<div class="figs">
+<div class="fig"><b>0.534 bpp</b><span>estimated, mean of 24 Kodak images</span></div>
+<div class="fig"><b>31.29 dB</b><span>PSNR (MS-SSIM 0.973)</span></div>
+<div class="fig"><b>+1.90 dB</b><span>over JPEG at the same bpp (29.39 dB)</span></div>
+<div class="fig"><b>≈ 30%</b><span>fewer bits than JPEG for the same quality</span></div>
+</div>
+<div class="box">
+<h4>Our model against the Day 2 curves</h4>
+<svg class="ch" id="m1c" height="280" role="img" aria-label="PSNR against bpp on Kodak: our model's point sits above the JPEG curve and just below the WebP curve"></svg>
+<div class="read" id="m1r"></div>
+<p class="cap"><span style="color:var(--or)">━ JPEG</span> &nbsp; <span style="color:var(--te)">━ WebP</span> &nbsp; <span style="color:var(--pu)">● our factorized model</span>. Hover for values.</p>
+</div>
+<ul>
+<li>We are well above JPEG. WebP is still about 0.35 dB ahead: closing that gap is the hyperprior's job.</li>
+<li>The bpp is <b>estimated</b> from the model's probabilities. Real file sizes come with the range coder in Week 2.</li>
+</ul>
+<div class="cmd"><button class="copy" data-c=".venv/bin/python scripts/evaluate.py checkpoints/factorized_l0013.pt">Copy</button><pre>.venv/bin/python scripts/evaluate.py checkpoints/factorized_l0013.pt</pre></div>
+
+<h3>Why a hyperprior</h3>
+<p>Every stored value costs −log₂ p bits. The factorized model has <b>one probability curve per channel</b>, the same at every position of every image.</p>
+<p>Picture a channel that is about 0 in a flat sky and about ±20 in grass. Its one curve must be wide enough for the grass, so every sky value is coded with a wide curve and costs more than it should.</p>
+<p>The hyperprior first sends a short <b>hint</b> that says, for each value of y, where it probably sits (the mean μ) and how spread out it is (the scale σ). Each value gets its own narrow curve, and easy values cost almost nothing.</p>
+
+<h3>How it works</h3>
+<p>Two small new networks: <b>h_a</b> turns y into the hint z, and <b>h_s</b> turns the hint into μ and σ.</p>
+<div class="box">
+<h4>Encoding</h4>
+<div class="pipe">
+<a class="net"><b>g_a</b>image → y<small>as before</small></a><i>→</i>
+<a class="net"><b>h_a</b>y → z<small>the hint, 16× smaller</small></a><i>→</i>
+<a class="prob"><b>store ẑ</b>rounded hint<small>Day 5 density</small></a><i>→</i>
+<a class="net"><b>h_s</b>ẑ → μ, σ<small>one pair per value of y</small></a><i>→</i>
+<a class="prob"><b>store k</b>round(y − μ)<small>Gaussian with that σ</small></a>
+</div>
+<h4>Decoding</h4>
+<div class="pipe">
+<a class="prob"><b>read ẑ</b>needs nothing else<small>Day 5 density</small></a><i>→</i>
+<a class="net"><b>h_s</b>ẑ → μ, σ<small>same as the encoder's</small></a><i>→</i>
+<a class="prob"><b>read k</b>with those curves<small>ŷ = k + μ</small></a><i>→</i>
+<a class="net"><b>g_s</b>ŷ → image<small>as before</small></a>
+</div>
+<p class="cap">Purple: networks. Green: what goes into the file.</p>
+</div>
+<ul>
+<li><b>The rule behind the order:</b> the decoder can only use what it has already decoded. It needs σ to read y, so σ must come from something sent earlier: ẑ.</li>
+<li><b>Why the name:</b> the probability model of y is its <i>prior</i>. Its settings (μ, σ) come from z, which has its own probability model. A prior for the prior's settings is a <i>hyperprior</i>.</li>
+</ul>
+
+<h3>Sizes</h3>
+<div class="tw"><table class="stack">
+<thead><tr><th>Part</th><th>Parameters</th></tr></thead>
+<tbody>
+<tr><td>g_a (encoder)</td><td>1,493,312</td></tr>
+<tr><td>g_s (decoder)</td><td>1,493,123</td></tr>
+<tr><td>h_a (makes the hint)</td><td>1,040,768</td></tr>
+<tr><td>h_s (reads the hint)</td><td>2,992,992</td></tr>
+<tr><td>density for z</td><td>7,424</td></tr>
+<tr><td><b>Total</b></td><td><b>7,027,619</b> (factorized model: 2,997,571)</td></tr>
+</tbody></table></div>
+<p class="cap">For a 256×256 crop, y is 192×16×16 and z is 128×4×4.</p>
+
+<h3>One-batch check</h3>
+<p>8 crops, λ = 0.013, 1,000 steps on the laptop GPU. The loss falls steadily for both models.</p>
+<div class="figs">
+<div class="fig"><b>0.427 bpp</b><span>factorized at 23.35 dB (step 800)</span></div>
+<div class="fig"><b>0.387 bpp</b><span>hyperprior at 23.48 dB (step 1,000)</span></div>
+<div class="fig"><b>≈ 12%</b><span>of the file is the hint (z 0.023 bpp, y 0.168 bpp)</span></div>
+</div>
+<ul>
+<li>About the same quality with about 10% fewer bits.</li>
+<li>Early on the hyperprior learns more slowly (loss 4.18 vs 3.63 at step 1,000). The fair comparison is the long Kaggle run on Day 8.</li>
+</ul>
+
+<h3>Code</h3>
+<ul>
+<li><code>latentzip/entropy.py</code>: <code>GaussianConditional</code> (a Gaussian per value, σ never below 0.11) and <code>SCALE_TABLE</code>, 64 fixed σ values for the C++ coder (used on Day 10).</li>
+<li><code>latentzip/models.py</code>: <code>MeanScaleHyperprior</code>. Training counts bits on y plus noise, but g_s gets the rounded y, exactly what a real decoder will see.</li>
+<li><code>latentzip/loss.py</code>: the rate adds the bits of y and z. <code>train.py</code> and <code>overfit_batch.py</code> take <code>--model hyperprior</code>.</li>
+</ul>
+
+<h3>Tests</h3>
+<p>29 pass (5 new): Gaussian probabilities add up to 1, σ can climb off its floor, the right scale-table entry is picked, the hyperprior's shapes and parameter count, every parameter gets a gradient, and the loss counts both y and z.</p>
+<p>Commits <code>0d9220b</code> (hyperprior), <code>cb0898d</code> (evaluate.py, gate M1).</p>
+</div></section>
+
 <!-- LAMBDA -->
 <section class="band day" id="lam"><div class="wrap">
 <span class="tag p">Key idea</span>
@@ -550,11 +643,12 @@ IGDN: y_i = x_i · sqrt(β_i + Σ_j γ_ij · x_j²)</pre>
 
 <!-- OPEN -->
 <section class="band day" id="open"><div class="wrap">
-<h2>Still open going into Day 7</h2>
+<h2>Still open going into Day 8</h2>
 <ul class="todo">
-<li><span class="tag o">Day 7</span><b>Evaluate <code>checkpoints/factorized_l0013.pt</code> on Kodak</b> (estimated bits) and place it against the JPEG and WebP curves, then build the mean-scale hyperprior and check gate M1.</li>
-<li><span class="tag p">Decide</span><b>Keep or remove the Day 4 <code>Autoencoder</code> and <code>train_ae.py</code>.</b> Kept for now. <code>round_ste</code> stays either way, since Day 7 needs it.</li>
-<li><span class="tag p">Note</span>The Day 4 <code>checkpoints/ae.pt</code> holds ReLU weights and no longer loads. <code>--lr-entropy 1e-2</code> stays: the long run's bpp curve was smooth.</li>
+<li><span class="tag o">Day 8</span><b>Launch two hyperprior runs on Kaggle</b> (λ = 0.025 and λ = 0.0067), then run <code>evaluate.py</code> on them.</li>
+<li><span class="tag p">To do</span><b>Record the parameter counts</b> from Day 7 in the roadmap's "How it works" tab.</li>
+<li><span class="tag p">Risk</span>The encoder and decoder must get exactly the same σ from h_s. A tiny floating-point difference between machines could pick a different table and break the decode (Week 2).</li>
+<li><span class="tag p">Decide</span><b>Keep or remove the Day 4 <code>Autoencoder</code> and <code>train_ae.py</code>.</b> Kept for now.</li>
 </ul>
 </div></section>
 
@@ -612,7 +706,7 @@ for(const b of document.querySelectorAll('.copy'))b.addEventListener('click',asy
 $('ttr').textContent=`${t}${t===r?' (correct)':' (off by one)'}`;$('trd').textContent=`${r} (correct)`};$('tv').addEventListener('input',upd);upd()}
 
 /* day 2 */
-{const raw=[["JPEG",5,0.221154,23.852217,0.807088],["JPEG",10,0.326589,26.67182,0.894242],["JPEG",15,0.423098,28.144778,0.927563],["JPEG",20,0.508269,29.144545,0.945673],["JPEG",25,0.587676,29.892561,0.956075],["JPEG",30,0.659793,30.491473,0.963152],["JPEG",35,0.728572,31.012955,0.968279],["JPEG",40,0.785572,31.422047,0.971692],["JPEG",45,0.849211,31.822081,0.97449],["JPEG",50,0.905521,32.173816,0.976875],["JPEG",55,0.963647,32.515361,0.978743],["JPEG",60,1.036585,32.907578,0.980625],["JPEG",65,1.126478,33.359623,0.982671],["JPEG",70,1.238758,33.916748,0.98472],["JPEG",75,1.3676,34.52213,0.986635],["JPEG",80,1.570243,35.369985,0.988859],["JPEG",85,1.856519,36.461543,0.991041],["JPEG",90,2.346323,38.033973,0.993289],["JPEG",95,3.391917,40.560409,0.995674],["WebP",5,0.234419,28.328424,0.92574],["WebP",10,0.296336,29.151205,0.939643],["WebP",15,0.352865,29.820851,0.948505],["WebP",20,0.407049,30.406978,0.954954],["WebP",25,0.460802,30.939177,0.960216],["WebP",30,0.512705,31.442621,0.964167],["WebP",35,0.567407,31.935957,0.967603],["WebP",40,0.620739,32.424824,0.970514],["WebP",45,0.674676,32.88346,0.972997],["WebP",50,0.721817,33.237553,0.975059],["WebP",55,0.770877,33.606664,0.977107],["WebP",60,0.823675,33.971663,0.978692],["WebP",65,0.874027,34.328179,0.980325],["WebP",70,0.934291,34.693449,0.981651],["WebP",75,0.998388,35.104168,0.98321],["WebP",80,1.216314,36.369046,0.986899],["WebP",85,1.520081,37.778259,0.990169],["WebP",90,2.010354,39.556952,0.993273],["WebP",95,2.928479,41.759249,0.995977]];
+{const raw=window.RAW=[["JPEG",5,0.221154,23.852217,0.807088],["JPEG",10,0.326589,26.67182,0.894242],["JPEG",15,0.423098,28.144778,0.927563],["JPEG",20,0.508269,29.144545,0.945673],["JPEG",25,0.587676,29.892561,0.956075],["JPEG",30,0.659793,30.491473,0.963152],["JPEG",35,0.728572,31.012955,0.968279],["JPEG",40,0.785572,31.422047,0.971692],["JPEG",45,0.849211,31.822081,0.97449],["JPEG",50,0.905521,32.173816,0.976875],["JPEG",55,0.963647,32.515361,0.978743],["JPEG",60,1.036585,32.907578,0.980625],["JPEG",65,1.126478,33.359623,0.982671],["JPEG",70,1.238758,33.916748,0.98472],["JPEG",75,1.3676,34.52213,0.986635],["JPEG",80,1.570243,35.369985,0.988859],["JPEG",85,1.856519,36.461543,0.991041],["JPEG",90,2.346323,38.033973,0.993289],["JPEG",95,3.391917,40.560409,0.995674],["WebP",5,0.234419,28.328424,0.92574],["WebP",10,0.296336,29.151205,0.939643],["WebP",15,0.352865,29.820851,0.948505],["WebP",20,0.407049,30.406978,0.954954],["WebP",25,0.460802,30.939177,0.960216],["WebP",30,0.512705,31.442621,0.964167],["WebP",35,0.567407,31.935957,0.967603],["WebP",40,0.620739,32.424824,0.970514],["WebP",45,0.674676,32.88346,0.972997],["WebP",50,0.721817,33.237553,0.975059],["WebP",55,0.770877,33.606664,0.977107],["WebP",60,0.823675,33.971663,0.978692],["WebP",65,0.874027,34.328179,0.980325],["WebP",70,0.934291,34.693449,0.981651],["WebP",75,0.998388,35.104168,0.98321],["WebP",80,1.216314,36.369046,0.986899],["WebP",85,1.520081,37.778259,0.990169],["WebP",90,2.010354,39.556952,0.993273],["WebP",95,2.928479,41.759249,0.995977]];
 let ms=false;const db=v=>-10*Math.log10(1-v);
 const line=r=>`${r[0]} q${r[1]}: ${r[2].toFixed(3)} bpp, ${r[3].toFixed(2)} dB, MS-SSIM ${r[4].toFixed(4)} (${db(r[4]).toFixed(2)} dB)`;
 const read=()=>{const q=+$('qs').value;$('qo').textContent=q;$('rdr').textContent=raw.filter(r=>r[1]===q).map(line).join('  ·  ')};
@@ -714,6 +808,14 @@ $('st2').addEventListener('click',()=>{st=2;$('st2').classList.add('on');$('st1'
  const upd=()=>{const s=st[+$('vs').value],r=L.find(x=>x[0]===s);$('vimg').src=D6.imgs[s];$('vso').textContent=s.toLocaleString('en');$('vcap').textContent=`Step ${s.toLocaleString('en')}: ${r[2].toFixed(2)} dB at ${r[1].toFixed(3)} bpp`};
  $('vs').addEventListener('input',upd);upd()}
 
+/* day 7 */
+{const raw=window.RAW,me=Object.assign([0.534,31.29],{t:'Our factorized model: 0.534 bpp, 31.29 dB (JPEG 29.39 dB at this bpp)'});
+const mk=c=>raw.filter(r=>r[0]===c).map(r=>Object.assign([r[2],r[3]],{t:`${r[0]} quality ${r[1]}: ${r[2].toFixed(3)} bpp, ${r[3].toFixed(2)} dB`}));
+const get=()=>({xl:'bits per pixel',yl:'PSNR (dB)',x0:0,x1:1.5,y0:23,y1:37,
+ series:[{c:'var(--or)',pts:mk('JPEG'),dots:1},{c:'var(--te)',pts:mk('WebP'),dots:1},{c:'var(--pu)',pts:[me],dots:1}],
+ marks:[[me[0],me[1],'var(--pu)']],hover:(s,p)=>{$('m1r').textContent=p.t}});
+chart($('m1c'),get);$('m1r').textContent=me.t}
+
 /* lambda */
 {const lad=[0.0018,0.0035,0.0067,0.013,0.025,0.0483,0.0932,0.18];$('ll').innerHTML=lad.map(v=>`<option${v===0.013?' selected':''}>${v}</option>`).join('');
  const upd=()=>{const l=+$('ll').value,ps=+$('lp').value,b=+$('lb').value,mse=10**(-ps/10),d=l*65025*mse,t=b+d,gain=d*(1-10**-0.1);
@@ -726,7 +828,7 @@ $('st2').addEventListener('click',()=>{st=2;$('st2').classList.add('on');$('st1'
  $('pr2').addEventListener('click',()=>{$('ll').value='0.013';$('lp').value=31;$('lb').value=0.5;upd()});upd()}
 
 /* commits */
-{const cm=[["3ef74fd","2026-12-13","Setup","Scaffold LatentZip repository"],["3803779","2026-12-13","Setup","Add 3-week build plan to docs"],["69debab","2026-12-14","1","Add exact image <-> tensor round trip (Day 1)"],["cf3a9bb","2026-12-14","1","Add Week 1 log with Day 1 details"],["7076a3b","2026-12-14","2","Add metrics and JPEG/WebP Kodak baselines (Day 2)"],["4751448","2026-12-14","2","Record Day 2 commit in Week 1 log"],["d94c8e0","2026-12-14","3","Add random-crop script for training data (Day 3)"],["47128b2","2026-12-14","3","Record Day 3 crops in Week 1 log"],["23c27ba","2026-12-15","3","Log Day 3 crops as a single crops.zip on Kaggle"],["edd54e1","2026-12-15","4","Add plain autoencoder g_a/g_s with STE rounding (Day 4)"],["17c83bd","2026-12-15","4","Record Day 4 commit in Week 1 log"],["01c6b0e","2026-12-15","4","Add note on how the network works, pixels to pixels"],["2ad5d0f","2026-12-15","4","Add diagrams for the network note"],["970f4db","2026-12-15","4","docs: added the explanation of the working of cnn wrt to current architecture"],["b0b1486","2026-12-16","5","Exclude HTML from GitHub language stats"],["6f80003","2026-12-16","5","Add GDN/IGDN and use them in g_a and g_s (Day 5)"],["5a3f2c1","2026-12-16","5","Add HTML explainer of how LatentZip works"],["b25e7fc","2026-12-16","5","Add factorized entropy model with learned per-channel CDFs (Day 5)"],["9e2b042","2026-12-16","5","Add FactorizedPrior, rate-distortion loss and one-batch check (Day 5)"],["7cd5d41","2026-12-16","5","Record Day 5 commits in Week 1 log"],["ccce508","2026-12-16","5","Add interactive HTML version of the Week 1 log"],["1fe74eb","2026-12-16","6","Add train.py: AMP, checkpoint/resume, held-out validation, CSV log (Day 6)"],["c570057","2026-12-16","6","Log Day 6: T4 speed, kill/resume check, long run launched"],["08e1675","2026-12-16","6","Log Day 6 long run: 0.583 bpp, 30.27 dB on held-out crops"]];
+{const cm=[["3ef74fd","2026-12-13","Setup","Scaffold LatentZip repository"],["3803779","2026-12-13","Setup","Add 3-week build plan to docs"],["69debab","2026-12-14","1","Add exact image <-> tensor round trip (Day 1)"],["cf3a9bb","2026-12-14","1","Add Week 1 log with Day 1 details"],["7076a3b","2026-12-14","2","Add metrics and JPEG/WebP Kodak baselines (Day 2)"],["4751448","2026-12-14","2","Record Day 2 commit in Week 1 log"],["d94c8e0","2026-12-14","3","Add random-crop script for training data (Day 3)"],["47128b2","2026-12-14","3","Record Day 3 crops in Week 1 log"],["23c27ba","2026-12-15","3","Log Day 3 crops as a single crops.zip on Kaggle"],["edd54e1","2026-12-15","4","Add plain autoencoder g_a/g_s with STE rounding (Day 4)"],["17c83bd","2026-12-15","4","Record Day 4 commit in Week 1 log"],["01c6b0e","2026-12-15","4","Add note on how the network works, pixels to pixels"],["2ad5d0f","2026-12-15","4","Add diagrams for the network note"],["970f4db","2026-12-15","4","docs: added the explanation of the working of cnn wrt to current architecture"],["b0b1486","2026-12-16","5","Exclude HTML from GitHub language stats"],["6f80003","2026-12-16","5","Add GDN/IGDN and use them in g_a and g_s (Day 5)"],["5a3f2c1","2026-12-16","5","Add HTML explainer of how LatentZip works"],["b25e7fc","2026-12-16","5","Add factorized entropy model with learned per-channel CDFs (Day 5)"],["9e2b042","2026-12-16","5","Add FactorizedPrior, rate-distortion loss and one-batch check (Day 5)"],["7cd5d41","2026-12-16","5","Record Day 5 commits in Week 1 log"],["ccce508","2026-12-16","5","Add interactive HTML version of the Week 1 log"],["1fe74eb","2026-12-16","6","Add train.py: AMP, checkpoint/resume, held-out validation, CSV log (Day 6)"],["c570057","2026-12-16","6","Log Day 6: T4 speed, kill/resume check, long run launched"],["08e1675","2026-12-16","6","Log Day 6 long run: 0.583 bpp, 30.27 dB on held-out crops"],["56fa6d7","2026-12-16","6","Add Day 6 to the HTML Week 1 log: training curves, decoded crops, open items"],["74f7d7f","2026-12-16","6","Add notebook to try the trained factorized codec on any image"],["3165cc9","2026-12-16","6","Update README to the Day 6 status: results, try-it notebook, repo map"],["0d9220b","2026-12-16","7","Add mean-scale hyperprior: GaussianConditional, scale table, MeanScaleHyperprior"],["e04fe13","2026-12-17","7","Trim notebooks to one: input image, encoded y size, decoded image and sizes"],["ff052c1","2026-12-17","7","Rename notebook to try_factorized_prior, add architecture overview"],["5b00352","2026-12-17","7","ran the pipeline on a image to check the compression"],["cb0898d","2026-12-17","7","Add Kodak evaluation with estimated bits; factorized passes gate M1"]];
  const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  document.querySelector('#ctab tbody').innerHTML=cm.slice().reverse().map(c=>`<tr><td><code>${c[0]}</code></td><td>${c[1]}</td><td>${c[2]}</td><td>${esc(c[3])}</td></tr>`).join('')}
 }

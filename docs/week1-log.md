@@ -12,7 +12,7 @@ What was built in Week 1 (Days 1–7 of [the 3-week plan](3-week-plan.md)), what
 | 4 | Plain autoencoder (g_a, g_s) | Done |
 | 5 | GDN, factorized prior and rate-distortion loss | Done |
 | 6 | Kaggle training workflow | Done; λ = 0.013 run: 0.583 bpp, 30.27 dB (val) |
-| 7 | Mean-scale hyperprior code, gate M1 | Not started |
+| 7 | Mean-scale hyperprior code, gate M1 | Done; gate M1 passes (+1.90 dB over JPEG on Kodak) |
 
 ## Day 1: setup and the image ↔ tensor round trip
 
@@ -384,3 +384,105 @@ After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settle
 
 - `1fe74eb`: `train.py`, float32 guards for GDN and the entropy model, tests.
 
+## Day 7: Kodak check (gate M1) and the hyperprior
+
+Two results. The Day 6 model beats JPEG on Kodak by **1.90 dB at the same file size**, so gate M1 passes. And the hyperprior is built: on one batch it reaches the same quality as the factorized model with about **10% fewer bits**.
+
+### Gate M1: the trained model on Kodak
+
+[`scripts/evaluate.py`](../scripts/evaluate.py) runs a checkpoint on all 24 Kodak images and compares it to JPEG at the same bpp.
+
+```
+.venv/bin/python scripts/evaluate.py checkpoints/factorized_l0013.pt
+```
+
+| | bpp | PSNR | MS-SSIM |
+| --- | --- | --- | --- |
+| **Factorized, λ = 0.013, 90k steps** | **0.534** | **31.29 dB** | **0.973** |
+| JPEG at the same bpp | 0.534 | 29.39 dB | |
+| WebP at the same bpp | 0.534 | ≈ 31.6 dB | |
+
+- We beat JPEG by 1.90 dB. JPEG needs about 0.77 bpp to reach 31.29 dB, so we use about 30% fewer bits.
+- WebP is still about 0.35 dB ahead. That is normal for a factorized model; the hyperprior is meant to close the gap.
+- The bpp is **estimated** from the model's probabilities. Real file sizes come once the range coder exists (Week 2).
+- The output is rounded to 8 bits, like a saved PNG. The script appends one row to `results/learned_kodak.csv` (gitignored).
+- Ran on the CPU: other programs were using the laptop GPU's memory.
+
+### Why a hyperprior
+
+The file pays −log₂ p bits for every value it stores. The factorized model has **one probability curve per channel**, shared by every position in every image.
+
+Picture one channel that is about 0 in a flat sky and about ±20 in grass. Its single curve must be wide enough for the grass. So every sky value is coded with a wide curve and costs more than it should.
+
+The hyperprior fixes this: it first sends a short **hint** that says, for each value of y, where it probably sits (the mean μ) and how spread out it is (the scale σ). Each value then gets its own narrow curve. Easy-to-predict values cost almost nothing.
+
+### How it works
+
+Two small new networks: **h_a** turns y into the hint z, and **h_s** turns the hint back into μ and σ.
+
+**Encoding:**
+
+1. `x → g_a → y` (as before)
+2. `y → h_a → z → round → ẑ`. Store ẑ first, using the Day 5 factorized density.
+3. `ẑ → h_s → μ, σ` for every value of y.
+4. Store `k = round(y − μ)` using a Gaussian curve with that σ.
+
+**Decoding:**
+
+1. Read ẑ (it needs nothing else).
+2. `ẑ → h_s → μ, σ`. These are the same numbers the encoder had.
+3. Read k with those curves, then `ŷ = k + μ`.
+4. `ŷ → g_s → x̂` (as before).
+
+The rule behind this order: **the decoder can only use what it has already decoded.** It needs σ to read y, so σ must come from something sent earlier, which is ẑ.
+
+**Why the name:** the probability model of y is called its *prior*. Here that prior's settings (μ, σ) come from z, and z has its own probability model. A prior for the prior's settings is called a *hyperprior*.
+
+### Sizes
+
+For a 256×256 crop: y is 192 × 16 × 16, z is 128 × 4 × 4. The hint is small.
+
+| Part | Parameters |
+| --- | --- |
+| g_a (encoder) | 1,493,312 |
+| g_s (decoder) | 1,493,123 |
+| h_a (makes the hint) | 1,040,768 |
+| h_s (reads the hint) | 2,992,992 |
+| density for z | 7,424 |
+| **Total** | **7,027,619** (factorized model: 2,997,571) |
+
+### One-batch check
+
+8 crops, λ = 0.013, 1,000 steps on the laptop GPU (`scripts/overfit_batch.py --model hyperprior --steps 1000`). The loss falls steadily for both models.
+
+| Model | Step | bpp | PSNR |
+| --- | --- | --- | --- |
+| Factorized | 800 | 0.427 | 23.35 dB |
+| **Hyperprior** | **1,000** | **0.387** | **23.48 dB** |
+
+- About the same quality with about 10% fewer bits.
+- Where the bits go (eval mode, after 1,000 steps): y 0.168 bpp, z 0.023 bpp. The hint takes about 12% of the file and saves more than that.
+- Early on the hyperprior learns more slowly (total loss 4.18 vs 3.63 at step 1,000). The real comparison is the long Kaggle run on Day 8.
+
+### Code
+
+- [`latentzip/entropy.py`](../latentzip/entropy.py): `GaussianConditional` gives each value the probability of its integer under N(μ, σ). σ never goes below 0.11 (`LowerBound`, which still lets a stuck σ climb back up). `SCALE_TABLE` holds 64 fixed σ values from 0.11 to 256; the C++ coder will need one table per σ, so each σ is rounded up to the nearest entry (`scale_index`, used on Day 10).
+- [`latentzip/models.py`](../latentzip/models.py): `MeanScaleHyperprior`. In training, the bit count uses y plus noise (smooth), while g_s gets the rounded `round(y − μ) + μ`, so the decoder trains on exactly what it will see.
+- [`latentzip/loss.py`](../latentzip/loss.py): the rate adds the bits of y and z.
+- `scripts/train.py` and `scripts/overfit_batch.py` take `--model factorized` (default) or `--model hyperprior`.
+
+### Tests
+
+29 pass (5 new): Gaussian probabilities add up to 1 over the integers; `LowerBound` lets σ go up but not down at the floor; `scale_index` picks the right table entry; the hyperprior's shapes, parameter count and that every parameter gets a gradient; the loss counts both y and z bits.
+
+### Commits
+
+- `0d9220b`: hyperprior code and tests.
+- `cb0898d`: `evaluate.py`, gate M1.
+- `e04fe13`, `ff052c1`, `5b00352`: notebooks trimmed to one, `try_factorized_prior.ipynb`.
+
+### Still open going into Day 8
+
+- Launch the two hyperprior runs on Kaggle (λ = 0.025 and λ = 0.0067), and re-run `evaluate.py` on them.
+- Record the parameter counts above in the roadmap's "How it works" tab.
+- Known risk for Week 2: the encoder and decoder must get exactly the same σ from h_s. A tiny floating-point difference between machines could pick a different table and break the decode.
