@@ -44,7 +44,7 @@ Notes:
 
 Every image crosses this boundary twice: PNG → model input, and model output → PNG. Any error here would show up as a worse PSNR and be blamed on the model, so the conversion must be exact.
 
-Code: [`latentzip/codec.py`](../latentzip/codec.py), first worked out in [`notebooks/01_image_roundtrip.ipynb`](../notebooks/01_image_roundtrip.ipynb).
+Code: [`latentzip/codec.py`](../latentzip/codec.py).
 
 - `load_image(path)`: open with Pillow, force RGB, convert to a uint8 array of shape (H, W, 3), permute to (3, H, W), add a batch dimension, convert to float32 and divide by 255. Result: (1, 3, H, W) in [0, 1].
 - `tensor_to_image(tensor)`: the reverse. Drop the batch dimension, detach, move to CPU, clamp to [0, 1], multiply by 255, round, convert to uint8, permute to (H, W, 3), build an RGB image.
@@ -83,7 +83,7 @@ One finding from testing: in float32, `k / 255 * 255` comes back exact for all 2
 
 ### Metrics
 
-Code: [`latentzip/metrics.py`](../latentzip/metrics.py), first worked out in [`notebooks/02_metrics_baselines.ipynb`](../notebooks/02_metrics_baselines.ipynb).
+Code: [`latentzip/metrics.py`](../latentzip/metrics.py).
 
 | Function | What it computes | Details that matter |
 | --- | --- | --- |
@@ -374,7 +374,7 @@ After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settle
 
 ### Try it on any image
 
-[`notebooks/03_try_factorized_codec.ipynb`](../notebooks/03_try_factorized_codec.ipynb): set `IMAGE_PATH`, run all. It loads the weights, encodes and decodes step by step, shows where the bits go, and compares with JPEG and WebP at the same bpp. Its last section runs a whole folder. A first look on Kodak (estimated bits, the formal evaluation is Day 7): **0.534 bpp, 31.29 dB** averaged over the 24 images; kodim23 is 0.349 bpp at 34.94 dB, against JPEG 32.16 dB and WebP 35.27 dB at the same size.
+[`notebooks/03_try_factorized_codec.ipynb`](../notebooks/03_try_factorized_codec.ipynb): set `IMAGE_PATH`, run all. It shows the input, the encoded `y` size, the decoded image, and the raw / original / compressed sizes. (Trimmed on Day 7: the first two notebooks were removed, and this one cut to that single task.) A first look on Kodak (estimated bits, the formal evaluation is Day 7): **0.534 bpp, 31.29 dB** averaged over the 24 images; kodim23 is 0.349 bpp at 34.94 dB, against JPEG 32.16 dB and WebP 35.27 dB at the same size.
 
 ### Tests
 

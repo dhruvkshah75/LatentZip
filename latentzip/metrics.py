@@ -1,4 +1,4 @@
-"""Rate and distortion metrics. Worked out in notebooks/02_metrics_baselines.ipynb."""
+"""Rate and distortion metrics."""
 
 import math
 
