@@ -125,7 +125,7 @@ ul.todo{padding-left:0;list-style:none}ul.todo li{padding:8px 0;border-bottom:1p
 </header>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-<a href="#d1">Day 1</a><a href="#d2">Day 2</a><a href="#d3">Day 3</a><a href="#d4">Day 4</a><a href="#d5">Day 5</a><a href="#d6">Day 6</a><a href="#d7">Day 7</a><a href="#lam">λ explained</a><a href="#open">Still open</a><a href="#commits">Commits</a>
+<a href="#d1">Day 1</a><a href="#d2">Day 2</a><a href="#d3">Day 3</a><a href="#d4">Day 4</a><a href="#d5">Day 5</a><a href="#d6">Day 6</a><a href="#d7">Day 7</a><a href="#lam">λ explained</a><a href="#open">Still open</a>
 </div></nav>
 
 <!-- DAY 1 -->
@@ -652,12 +652,6 @@ IGDN: y_i = x_i · sqrt(β_i + Σ_j γ_ij · x_j²)</pre>
 </ul>
 </div></section>
 
-<!-- COMMITS -->
-<section class="band day" id="commits"><div class="wrap">
-<h2>Every commit this week</h2>
-<div class="tw"><table class="stack" id="ctab"><thead><tr><th>Commit</th><th>Date</th><th>Day</th><th>Message</th></tr></thead><tbody></tbody></table></div>
-<p class="cap">All on <code>main</code> in <code>dhruvkshah75/LatentZip</code>. The detailed text version of this log is <code>docs/week1-log.md</code>.</p>
-</div></section>
 
 <script>
 {
@@ -827,10 +821,6 @@ chart($('m1c'),get);$('m1r').textContent=me.t}
  $('pr1').addEventListener('click',()=>{$('ll').value='0.013';$('lp').value=22.18;$('lb').value=0.373;upd()});
  $('pr2').addEventListener('click',()=>{$('ll').value='0.013';$('lp').value=31;$('lb').value=0.5;upd()});upd()}
 
-/* commits */
-{const cm=[["3ef74fd","2026-12-13","Setup","Scaffold LatentZip repository"],["3803779","2026-12-13","Setup","Add 3-week build plan to docs"],["69debab","2026-12-14","1","Add exact image <-> tensor round trip (Day 1)"],["cf3a9bb","2026-12-14","1","Add Week 1 log with Day 1 details"],["7076a3b","2026-12-14","2","Add metrics and JPEG/WebP Kodak baselines (Day 2)"],["4751448","2026-12-14","2","Record Day 2 commit in Week 1 log"],["d94c8e0","2026-12-14","3","Add random-crop script for training data (Day 3)"],["47128b2","2026-12-14","3","Record Day 3 crops in Week 1 log"],["23c27ba","2026-12-15","3","Log Day 3 crops as a single crops.zip on Kaggle"],["edd54e1","2026-12-15","4","Add plain autoencoder g_a/g_s with STE rounding (Day 4)"],["17c83bd","2026-12-15","4","Record Day 4 commit in Week 1 log"],["01c6b0e","2026-12-15","4","Add note on how the network works, pixels to pixels"],["2ad5d0f","2026-12-15","4","Add diagrams for the network note"],["970f4db","2026-12-15","4","docs: added the explanation of the working of cnn wrt to current architecture"],["b0b1486","2026-12-16","5","Exclude HTML from GitHub language stats"],["6f80003","2026-12-16","5","Add GDN/IGDN and use them in g_a and g_s (Day 5)"],["5a3f2c1","2026-12-16","5","Add HTML explainer of how LatentZip works"],["b25e7fc","2026-12-16","5","Add factorized entropy model with learned per-channel CDFs (Day 5)"],["9e2b042","2026-12-16","5","Add FactorizedPrior, rate-distortion loss and one-batch check (Day 5)"],["7cd5d41","2026-12-16","5","Record Day 5 commits in Week 1 log"],["ccce508","2026-12-16","5","Add interactive HTML version of the Week 1 log"],["1fe74eb","2026-12-16","6","Add train.py: AMP, checkpoint/resume, held-out validation, CSV log (Day 6)"],["c570057","2026-12-16","6","Log Day 6: T4 speed, kill/resume check, long run launched"],["08e1675","2026-12-16","6","Log Day 6 long run: 0.583 bpp, 30.27 dB on held-out crops"],["56fa6d7","2026-12-16","6","Add Day 6 to the HTML Week 1 log: training curves, decoded crops, open items"],["74f7d7f","2026-12-16","6","Add notebook to try the trained factorized codec on any image"],["3165cc9","2026-12-16","6","Update README to the Day 6 status: results, try-it notebook, repo map"],["0d9220b","2026-12-16","7","Add mean-scale hyperprior: GaussianConditional, scale table, MeanScaleHyperprior"],["e04fe13","2026-12-17","7","Trim notebooks to one: input image, encoded y size, decoded image and sizes"],["ff052c1","2026-12-17","7","Rename notebook to try_factorized_prior, add architecture overview"],["5b00352","2026-12-17","7","ran the pipeline on a image to check the compression"],["cb0898d","2026-12-17","7","Add Kodak evaluation with estimated bits; factorized passes gate M1"]];
- const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- document.querySelector('#ctab tbody').innerHTML=cm.slice().reverse().map(c=>`<tr><td><code>${c[0]}</code></td><td>${c[1]}</td><td>${c[2]}</td><td>${esc(c[3])}</td></tr>`).join('')}
 }
 </script>
 </body>
