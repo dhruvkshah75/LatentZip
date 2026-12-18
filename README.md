@@ -1,108 +1,135 @@
 # LatentZip
 
-A neural image codec: it turns a photo into a small `.lz` file and back, using neural networks instead of JPEG's hand-designed rules. The goal is files clearly smaller than JPEG, and roughly as small as WebP, at the same quality on the 24-image Kodak benchmark.
+[![CI](https://github.com/dhruvkshah75/LatentZip/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvkshah75/LatentZip/actions/workflows/ci.yml)
 
-**Status:** Week 1, Days 1–6 of the [3-week build plan](docs/3-week-plan.md) are done. A factorized-prior model (Ballé et al. 2018) is trained and can be tried on any image. The bitstream (range coder), the `.lz` file format and the CLI are not built yet.
+LatentZip is a neural image codec built from scratch in PyTorch and C++. Instead of hand-designed rules like JPEG's, it learns how to compress photos from data. On the Kodak benchmark it needs **47–60% fewer bits than JPEG** and **20–35% fewer than WebP** for the same PSNR.
 
-## Results so far
+> **Status:** the models are trained and the C++ range coder is tested on its own. The two are not connected yet, so there is no compressed file format, and the sizes below are estimated from the model's probabilities. See the [roadmap](#roadmap).
 
-The factorized model, trained at λ = 0.013 for 90,000 steps (4.2 h on one Kaggle T4). File sizes are **estimated** from the entropy model's probabilities; a real range coder (Week 2) lands within about 1% of them.
+## Results
 
-| Test | bpp | PSNR |
-|---|---|---|
-| 4 held-out DIV2K crops | 0.583 | 30.27 dB |
-| Kodak, mean of 24 images | 0.534 | 31.29 dB |
-| kodim23 | 0.349 | 34.94 dB (JPEG 32.16, WebP 35.27 at the same size) |
+![PSNR against bits per pixel on Kodak: LatentZip is above WebP and JPEG at all four quality levels](docs/images/rd-kodak.png)
 
-It beats JPEG and roughly ties WebP. The mean-scale hyperprior (Day 7) is the next step.
+Mean over the 24 Kodak images. Each quality level is a separate model, trained with its own λ.
 
-## Try it on your own image
+| Quality | λ | bpp | PSNR | MS-SSIM | Bits saved vs JPEG | Bits saved vs WebP |
+|---|---|---|---|---|---|---|
+| 1 | 0.0035 | 0.255 | 30.28 dB | 0.952 | 60% | 35% |
+| 2 | 0.0067 | 0.377 | 31.67 dB | 0.967 | 54% | 30% |
+| 3 | 0.013 | 0.544 | 33.45 dB | 0.978 | 52% | 27% |
+| 4 | 0.025 | 0.756 | 34.79 dB | 0.985 | 47% | 20% |
 
-The weights are not in git. Download them from the Kaggle run (needs a [Kaggle API token](https://www.kaggle.com/settings) in `~/.kaggle/kaggle.json`):
+Bits saved compares bpp at equal PSNR, read off the average JPEG and WebP curves. Both were encoded with Pillow's default settings.
 
-```bash
-kaggle kernels output dhruvkshah75/latentzip-factorized-l0013 -p runs/factorized_l0013
-cp runs/factorized_l0013/run/last.pt checkpoints/factorized_lambda0.013.pt
+## How it works
+
+```mermaid
+flowchart LR
+    X[Image] --> GA[Encoder] --> Y[Latent y] --> Q[Round] --> GS[Decoder] --> XH[Decoded image]
+    Y --> HA[Hyper-encoder] --> Z[Hint z, rounded] --> HS[Hyper-decoder]
+    HS -->|mean and scale for every value| Q
 ```
 
-Then open [`notebooks/try_factorized_prior.ipynb`](notebooks/try_factorized_prior.ipynb), set `IMAGE_PATH`, and run all cells. It shows the input image, the encoded `y` size, the decoded image, and the raw / original / compressed sizes.
+1. The **encoder** turns the image into a latent `y`: 192 channels at 1/16 of the width and height.
+2. The **hyperprior** sends a short hint `z` that predicts a mean and a scale for every value of `y`. Values that are easy to predict cost almost no bits.
+3. A **range coder** turns the rounded values into bytes, using those predictions as probabilities.
+4. The **decoder** rebuilds the image from `y`.
 
-For the newer and better hyperprior model, open [`notebooks/try_hyperprior.ipynb`](notebooks/try_hyperprior.ipynb) and set `IMAGE_PATH` and `QUALITY` (1–4). Its weights come from two Kaggle runs:
+All the networks are trained together on `bpp + λ · 255² · MSE`, so λ sets the balance between file size and quality. The design is the mean-scale hyperprior of [Minnen et al. (2018)](https://arxiv.org/abs/1809.02736) without the autoregressive context model, and has 7.0 M parameters.
 
-| File in `checkpoints/` | Quality | Copy of `last.pt` from |
-|---|---|---|
-| `hyperprior_q1_lambda0.0035.pt` | 1, smallest file | `latentzip-hyperprior-finetunes`, folder `l0035` |
-| `hyperprior_q2_lambda0.0067.pt` | 2 | `latentzip-hyperprior-anchors`, folder `l0067` |
-| `hyperprior_q3_lambda0.013.pt` | 3 | `latentzip-hyperprior-finetunes`, folder `l0013` |
-| `hyperprior_q4_lambda0.025.pt` | 4, best quality | `latentzip-hyperprior-anchors`, folder `l0025` |
-| `factorized_lambda0.013.pt` | older baseline model | `latentzip-factorized-l0013`, folder `run` |
+## Getting started
 
-In code:
-
-```python
-import torch
-from latentzip.codec import load_image, tensor_to_image
-from latentzip.models import FactorizedPrior
-
-model = FactorizedPrior()
-model.load_state_dict(torch.load("checkpoints/factorized_lambda0.013.pt", weights_only=True)["model"])
-model.eval()
-
-x = load_image("photo.png")                       # (1, 3, H, W) in [0, 1], any size
-with torch.no_grad():
-    out = model(x)                                # eval mode: latents are rounded
-bpp = -torch.log2(out["likelihoods"]).sum() / (x.shape[2] * x.shape[3])
-tensor_to_image(out["x_hat"]).save("photo_out.png")
-```
-
-## What's in the repo
-
-| Path | What it is | Day |
-|---|---|---|
-| `latentzip/codec.py` | exact image ↔ tensor conversion | 1 |
-| `latentzip/metrics.py` | bpp, PSNR, MS-SSIM, BD-rate | 2 |
-| `latentzip/models.py` | g_a / g_s transforms, `FactorizedPrior` (and the Day 4 plain `Autoencoder`) | 4–5 |
-| `latentzip/layers.py` | GDN / IGDN | 5 |
-| `latentzip/entropy.py` | factorized entropy model: one learned CDF per channel | 5 |
-| `latentzip/loss.py` | rate-distortion loss, bpp + λ·255²·MSE | 5 |
-| `scripts/baselines.py` | JPEG and WebP curves on Kodak | 2 |
-| `scripts/make_crops.py` | random 256×256 training crops from DIV2K | 3 |
-| `scripts/train.py` | training: AMP, checkpoint/resume, held-out validation, CSV log | 6 |
-| `scripts/overfit_batch.py`, `scripts/train_ae.py` | one-batch check, Day 4 autoencoder | 4–5 |
-| `notebooks/` | worked notebooks for each step, and the try-it notebook | |
-| `tests/` | pytest suite (24 tests) | |
-| `docs/week1-log.html` | interactive day-by-day log with charts (text version: `week1-log.md`) | |
-| `docs/latentzip-explained.html`, `docs/how-the-network-works.md` | how the model works | |
-
-Not built yet: `latentzip/cli.py`, `scripts/evaluate.py`, `scripts/benchmark_speed.py`, `coder/` (C++ range coder) and `demo/` (Gradio comparison).
-
-## Training
-
-Training runs on Kaggle (one T4, about 23,000 steps per hour with AMP) on the 40,000-crop dataset `dhruvkshah75/div2k-latentzip-training`:
+Needs Python 3.10 or newer. A GPU is optional.
 
 ```bash
-python scripts/train.py --crops /kaggle/input --out /kaggle/working/run --lmbda 0.013 --steps 90000 --max-hours 4.5
-```
-
-Locally, `--crops` defaults to `data/crops_local` (made by `scripts/make_crops.py`). A killed run continues with `--resume runs/<name>/last.pt`.
-
-## Planned usage
-
-```bash
-latentzip compress photo.png -q 3 -o photo.lz
-latentzip decompress photo.lz -o photo_out.png
-```
-
-## Development
-
-```bash
+git clone https://github.com/dhruvkshah75/LatentZip.git
+cd LatentZip
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
 
-Data (`data/`), checkpoints, `runs/` and `results/` are gitignored. Kodak goes in `data/kodak/`, DIV2K in `data/DIV2K_train_HR/`.
+The range coder test also needs `g++`, and is skipped without it.
+
+### Compress an image
+
+Pretrained weights are not published yet. Until they are, [train a model](#training) and save its checkpoint as `checkpoints/hyperprior_q3_lambda0.013.pt`.
+
+The quickest way to see a result is [`notebooks/try_hyperprior.ipynb`](notebooks/try_hyperprior.ipynb), which shows the original and decoded images side by side with their size and quality. In Python:
+
+```python
+import torch
+from latentzip.codec import load_image, tensor_to_image
+from latentzip.models import MeanScaleHyperprior
+
+model = MeanScaleHyperprior().eval()
+checkpoint = torch.load("checkpoints/hyperprior_q3_lambda0.013.pt", map_location="cpu", weights_only=True)
+model.load_state_dict(checkpoint["model"])
+
+x = load_image("photo.png")
+with torch.no_grad():
+    out = model(x)
+
+bits = sum(-torch.log2(p).sum() for p in out["likelihoods"].values())
+print(f"{bits / (x.shape[2] * x.shape[3]):.3f} bits per pixel (estimated)")
+tensor_to_image(out["x_hat"]).save("decoded.png")
+```
+
+## Training
+
+Download the [DIV2K](https://data.vision.ee.ethz.ch/cvl/DIV2K/) training images, cut them into 256×256 crops, then train:
+
+```bash
+python scripts/make_crops.py data/DIV2K_train_HR data/crops
+python scripts/train.py --model hyperprior --crops data/crops --lmbda 0.025 --steps 200000 --out runs/q4
+```
+
+This takes about 8.5 hours on one NVIDIA T4. `--resume runs/q4/last.pt` continues an interrupted run. To train another quality level faster, start from a finished model:
+
+```bash
+python scripts/train.py --model hyperprior --crops data/crops --lmbda 0.013 --steps 140000 --init runs/q4/last.pt --out runs/q3
+```
+
+Qualities 4 and 2 were trained from scratch. Qualities 3 and 1 were fine-tuned from them.
+
+## Evaluation
+
+Put the 24 [Kodak images](https://r0k.us/graphics/kodak/) in `data/kodak/`, then:
+
+```bash
+python scripts/baselines.py                   # JPEG and WebP curves
+python scripts/evaluate.py runs/q3/last.pt    # bpp, PSNR and MS-SSIM, compared with JPEG
+```
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `latentzip/` | Models, entropy models, loss and metrics |
+| `coder/` | C++ range coder and its test |
+| `scripts/` | Data preparation, training and evaluation |
+| `notebooks/` | Try a trained model on your own image |
+| `tests/` | Test suite |
+| `docs/` | Design notes and development logs |
+
+For a longer explanation, read [how the network works](docs/how-the-network-works.md). The development logs ([week 1](docs/week1-log.md), [week 2](docs/week2-log.md)) record every experiment.
+
+## Roadmap
+
+- [x] Mean-scale hyperprior trained at four quality levels
+- [x] C++ range coder with per-value probability tables
+- [ ] Python bindings for the range coder
+- [ ] `.lz` file format, with real file sizes in the results
+- [ ] Command-line tool and pretrained weights
+- [ ] Check that files decode identically on CPU and GPU
+- [ ] Demo app and speed benchmarks
+
+## References
+
+- Ballé et al., [Variational image compression with a scale hyperprior](https://arxiv.org/abs/1802.01436), ICLR 2018
+- Minnen et al., [Joint autoregressive and hierarchical priors for learned image compression](https://arxiv.org/abs/1809.02736), NeurIPS 2018
+- [CompressAI](https://github.com/InterDigitalInc/CompressAI), used as a reference for the λ values and loss scaling
 
 ## License
 
-MIT
+[MIT](LICENSE)
