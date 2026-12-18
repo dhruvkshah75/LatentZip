@@ -6,7 +6,7 @@ What was built in Week 2 (Days 8–14 of [the 3-week plan](3-week-plan.md)), wha
 
 | Day | Topic | Status |
 | --- | --- | --- |
-| 8 | Launch the hyperprior anchor runs; Huffman warm-up | Done; both anchors finished 200k steps in 8.5 h (Huffman skipped) |
+| 8 | Launch the hyperprior anchor runs; Huffman warm-up | Done; both anchors trained (200k steps, 8.5 h); on Kodak +1.3 to +1.6 dB over WebP |
 | 9 | Range coder with a static table | Done; 1M skewed symbols round-trip, 0.02% over entropy |
 
 ## Day 8: launch the anchor runs
@@ -70,9 +70,35 @@ The hyperprior ran at **6.7 steps/s** per T4, the same as the factorized model, 
 - Full outputs (logs, `val_*.png`, `curves.png`) in `runs/hyperprior_anchors_s1/` (198 MB).
 - Load with `MeanScaleHyperprior().load_state_dict(torch.load(path, weights_only=False)["model"])`.
 
+### Kodak evaluation
+
+`scripts/evaluate.py` on all 24 Kodak images (estimated bits, 8-bit output, run on the laptop GPU). JPEG and WebP at the same bpp are read off their Kodak curves in `results/baselines_kodak.csv`.
+
+```
+.venv/bin/python scripts/evaluate.py checkpoints/hyperprior_l0067.pt
+.venv/bin/python scripts/evaluate.py checkpoints/hyperprior_l0025.pt
+```
+
+| Model | bpp | PSNR | MS-SSIM | JPEG, same bpp | WebP, same bpp |
+| --- | --- | --- | --- | --- | --- |
+| **Hyperprior, λ = 0.0067** | **0.377** | **31.67 dB** | 0.967 | 27.44 dB (+4.23) | 30.08 dB (+1.59) |
+| **Hyperprior, λ = 0.025** | **0.756** | **34.79 dB** | 0.985 | 31.21 dB (+3.57) | 33.50 dB (+1.29) |
+| Factorized, λ = 0.013 (Day 7) | 0.534 | 31.29 dB | 0.973 | 29.39 dB (+1.90) | ≈ 31.6 dB (−0.35) |
+
+Bits needed for the same PSNR:
+
+| Quality | Hyperprior | JPEG | WebP |
+| --- | --- | --- | --- |
+| 31.67 dB | 0.377 bpp | 0.826 bpp (54% fewer bits with ours) | 0.538 bpp (30% fewer) |
+| 34.79 dB | 0.756 bpp | 1.431 bpp (47% fewer) | 0.949 bpp (20% fewer) |
+
+- The hyperprior now beats WebP at both points; the factorized model was 0.35 dB behind it.
+- Against the factorized model: λ = 0.0067 gives 0.4 dB more with 29% fewer bits.
+- MS-SSIM of λ = 0.0067 (0.967) is a bit below the factorized model's (0.973) because it spends 29% fewer bits; it is not tuned for MS-SSIM.
+- Still estimated bits. Real file sizes come with the range coder (Day 12).
+
 ### Still open
 
-- Run `scripts/evaluate.py` on both anchors (Kodak, against JPEG).
 - Huffman warm-up skipped: the range coder (Day 9) replaces it.
 - Day 13 fine-tunes can start now: λ = 0.013 from the 0.025 weights, λ = 0.0035 from the 0.0067 weights.
 
