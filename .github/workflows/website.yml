@@ -1,0 +1,36 @@
+# Publishes the website: the wiki at /, the static demo at /demo/.
+# Started by hand (Actions > Website > Run workflow). Before the first run: publish the weights as release v0.1.0,
+# and set Settings > Pages > Source to "GitHub Actions".
+name: Website
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[docs]"
+      - name: Download the Kodak photos
+        run: |
+          mkdir -p data/kodak
+          for i in $(seq -w 1 24); do
+            curl -sSf --retry 3 -o data/kodak/kodim$i.png https://r0k.us/graphics/kodak/kodak/kodim$i.png
+          done
+      - run: mkdocs build --strict
+      - run: python demo/build_gallery.py --out site/demo
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

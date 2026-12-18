@@ -4,13 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latentzip"
-version = "0.0.1"
+version = "0.1.0"
 description = "A neural image codec with a learned hyperprior and a C++ range coder"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
+authors = [{ name = "Dhruv Shah" }]
+keywords = ["image compression", "neural codec", "hyperprior", "range coder", "pytorch"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
-    "torch",
+    "torch>=2.5",
     "torchvision",
     "numpy",
     "pillow",
@@ -20,8 +30,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "compressai", "httpx", "latentzip[demo]"]
+dev = ["pytest", "httpx", "latentzip[demo]"]
 demo = ["fastapi", "uvicorn", "python-multipart"]
+docs = ["mkdocs-material>=9.5"]
+
+[project.urls]
+Homepage = "https://dhruvkshah75.github.io/LatentZip/"
+Repository = "https://github.com/dhruvkshah75/LatentZip"
+Issues = "https://github.com/dhruvkshah75/LatentZip/issues"
 
 [project.scripts]
 latentzip = "latentzip.cli:main"

@@ -3,10 +3,39 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # builds the C++ range coder too
       - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
       - run: pytest
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The built demo page in demo/static matches its source
+        run: |
+          cd demo/web
+          npm ci
+          npm run build
+          git add --all ../static
+          git diff --cached --exit-code --stat
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: The website builds without broken links
+        run: |
+          pip install "mkdocs-material>=9.5"
+          mkdocs build --strict

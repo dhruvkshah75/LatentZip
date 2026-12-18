@@ -58,7 +58,9 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
 
 .bar, main, footer { max-width: 1200px; margin-inline: auto; padding-inline: var(--space); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding-block: 18px; }
-.brand { font-weight: 760; font-size: 1.1875rem; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 760; font-size: 1.1875rem; }
+.brand img { width: 34px; height: 34px; }
+:root[data-theme="dark"] .on-light, :root:not([data-theme="dark"]) .on-dark { display: none; }
 nav { display: flex; align-items: center; gap: 22px; font-size: 0.9688rem; }
 nav a { color: var(--ink); text-decoration: none; }
 nav a:hover { text-decoration: underline; }
@@ -221,7 +223,7 @@ footer p { max-width: 80ch; }
 .drop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgb(19 24 32 / 0.82); color: #fff; font-size: 1.75rem; font-weight: 640; pointer-events: none; }
 
 @media (max-width: 760px) {
-  nav { gap: 16px; }
+  nav { gap: 14px; }
   nav a[href="#results"] { display: none; }
   .files { margin-left: 0; flex-wrap: nowrap; }
   .files .button { padding-inline: 13px; font-size: 1rem; white-space: nowrap; }
