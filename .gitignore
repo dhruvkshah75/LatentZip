@@ -20,3 +20,4 @@ checkpoints/*
 *.lz
 runs/
 results/
+release/
