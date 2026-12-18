@@ -4,7 +4,7 @@ hide: [navigation, toc]
 ---
 
 <div class="intro" markdown>
-<p class="mark"><img class="on-light" src="images/logo-light.png" alt="LatentZip"><img class="on-dark" src="images/logo-dark.png" alt="LatentZip"></p>
+<p class="mark"><img class="on-light" src="images/mark-light.svg" alt="LatentZip"><img class="on-dark" src="images/mark-dark.svg" alt="LatentZip"></p>
 
 # The same photo quality in less than half the bits of JPEG
 
