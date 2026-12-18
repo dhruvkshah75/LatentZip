@@ -29,11 +29,11 @@
 .md-typeset table:not([class]) th { min-width: 0; }
 .md-typeset img { border-radius: 4px; }
 
-/* Home page opening: the logo, then what it is, all centred */
+/* Home page opening: the Z from the logo, then what it is, all centred */
 .intro { max-width: 40rem; margin: 0 auto 2rem; text-align: center; }
 .intro h1 { font-size: clamp(1.6rem, 1.1rem + 1.9vw, 2.3rem); margin: 0 0 0.8rem; text-wrap: balance; }
 .intro p { font-size: 0.9rem; }
-.intro .mark img { width: 200px; }
+.intro .mark img { width: 84px; }
 .intro .headerlink { display: none; }
 [data-md-color-scheme="slate"] .md-typeset .md-button { color: #fff; border-color: #6b78ff; }
 [data-md-color-scheme="slate"] .md-typeset .md-button--primary { background: #3340ff; border-color: #3340ff; }
