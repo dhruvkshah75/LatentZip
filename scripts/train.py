@@ -14,6 +14,8 @@ One epoch = every training crop seen once = len(train crops) / batch steps
   both x0.1 for the last 10% of steps. Gradients are clipped to norm 1.
 - Checkpoint (model, optimiser, AMP scaler, step) every --ckpt-minutes and on exit, to OUT/last.pt.
   --resume PATH continues from it; log rows after the checkpoint's step are dropped, so they don't repeat.
+- Fine-tune: --init PATH loads only the model weights (e.g. an anchor at another lambda) and starts at step 0
+  with a fresh optimiser.
 
 Outputs in --out: last.pt, log.csv, train_batch.png (one batch, as the model sees it),
 val_NNNNNNN.png every --image-every steps (top row: originals, bottom row: decoded).
@@ -85,6 +87,7 @@ def main(argv=None):
     ap.add_argument("--image-every", type=int, default=5000)
     ap.add_argument("--ckpt-minutes", type=float, default=30)
     ap.add_argument("--resume")
+    ap.add_argument("--init", help="start from these model weights only (fine-tune); not with --resume")
     ap.add_argument("--no-amp", action="store_true")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0)
@@ -116,6 +119,8 @@ def main(argv=None):
         opt.load_state_dict(state["opt"])
         scaler.load_state_dict(state["scaler"])
         step = state["step"]
+    elif args.init:
+        model.load_state_dict(torch.load(args.init, map_location=device, weights_only=False)["model"])
     if log_path.exists():  # keep rows up to the resumed step only
         rows = log_path.read_text().splitlines()[1:]
         log_path.write_text("\n".join([COLUMNS] + [r for r in rows if int(r.split(",")[0]) <= step]) + "\n")

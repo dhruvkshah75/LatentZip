@@ -41,3 +41,16 @@ def test_killed_run_resumes_without_repeating_steps(tmp_path):
     assert steps == [1, 2, 3, 4, 5, 6]
     assert torch.load(out / "last.pt")["step"] == 6
     assert (out / "train_batch.png").exists() and (out / "val_0000006.png").exists()
+
+
+def test_init_loads_weights_and_starts_at_step_zero(tmp_path):
+    crops, anchor, tuned = tmp_path / "crops", tmp_path / "anchor", tmp_path / "tuned"
+    crops.mkdir()
+    make_crops(crops)
+    common = ["--crops", str(crops), "--batch", "2", "--val-photos", "1", "--log-every", "1", "--workers", "0"]
+    train.main(common + ["--out", str(anchor), "--steps", "3"])
+
+    train.main(common + ["--out", str(tuned), "--steps", "0", "--init", str(anchor / "last.pt")])
+    a, t = torch.load(anchor / "last.pt"), torch.load(tuned / "last.pt")
+    assert t["step"] == 0 and t["opt"]["state"] == {}  # fresh optimiser
+    assert all(torch.equal(a["model"][k], t["model"][k]) for k in a["model"])
