@@ -3,6 +3,7 @@
 import math
 
 import bjontegaard
+import numpy as np
 import torch
 from pytorch_msssim import ms_ssim as _ms_ssim
 
@@ -23,6 +24,15 @@ def ms_ssim(x: torch.Tensor, y: torch.Tensor) -> float:
     return _ms_ssim(x, y, data_range=1.0).item()
 
 
-def bd_rate(rate_anchor, psnr_anchor, rate_test, psnr_test) -> float:
-    """Bjontegaard-delta rate in percent (cubic fit). Negative: test needs fewer bits."""
-    return bjontegaard.bd_rate(rate_anchor, psnr_anchor, rate_test, psnr_test, method="cubic")
+def ms_ssim_db(value):
+    """MS-SSIM on a decibel scale, -10 log10(1 - value): spreads out the crowded values near 1."""
+    return -10 * np.log10(1 - np.asarray(value))
+
+
+def bd_rate(rate_anchor, dist_anchor, rate_test, dist_test) -> float:
+    """Bjontegaard-delta rate in percent (cubic fit). Negative: test needs fewer bits.
+
+    dist is PSNR or ms_ssim_db. The two curves may have different numbers of points.
+    """
+    return bjontegaard.bd_rate(rate_anchor, dist_anchor, rate_test, dist_test, method="cubic",
+                               require_matching_points=False, min_overlap=0)
