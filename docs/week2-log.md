@@ -9,7 +9,7 @@ What was built in Week 2 (Days 8–14 of [the 3-week plan](3-week-plan.md)), wha
 | 8 | Launch the hyperprior anchor runs; Huffman warm-up | Done; both anchors trained (200k steps, 8.5 h); on Kodak +1.3 to +1.6 dB over WebP |
 | 9 | Range coder with a static table | Done; 1M skewed symbols round-trip, 0.02% over entropy |
 | 10 | Per-symbol tables, Gaussian CDFs, escape | Done; 1M values with random tables round-trip, escapes included |
-| 13 (early) | Fine-tune λ = 0.013 and 0.0035 | Running on Kaggle since 18 Dec |
+| 13 (early) | Fine-tune λ = 0.013 and 0.0035 | Fine-tunes done; all 4 levels beat JPEG and WebP on Kodak (estimated bits). Bit-exact latent test open |
 
 ## Day 8: launch the anchor runs
 
@@ -204,4 +204,40 @@ Cost of 16-bit counts against the exact Gaussian:
 
 - Day 11: pybind11 bindings so Python can call `encode_with_tables` / `decode_with_tables` with these tables.
 - z still needs its tables (one per channel, from the learned factorized CDFs); Day 12.
-- Download the fine-tunes when the session ends, then run `evaluate.py` on them.
+
+## Day 13 (early): fine-tune results
+
+Both fine-tunes finished all 140,000 steps: λ = 0.013 in 5.7 h (7.0 steps/s), λ = 0.0035 in 6.3 h (6.2 steps/s). All four quality levels now exist.
+
+### Kodak, all four levels
+
+`scripts/evaluate.py` on 24 images, **estimated** bits. "Bits saved" is against the bpp JPEG or WebP needs for the same PSNR, read off their average Kodak curves.
+
+| λ | bpp | PSNR | MS-SSIM | vs JPEG, same bpp | vs WebP, same bpp | Bits saved vs JPEG | vs WebP |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **0.0035** (new) | 0.255 | 30.28 dB | 0.952 | +5.52 dB | +1.68 dB | 60% | 35% |
+| 0.0067 | 0.377 | 31.67 dB | 0.967 | +4.23 dB | +1.59 dB | 54% | 30% |
+| **0.013** (new) | 0.544 | 33.45 dB | 0.978 | +3.97 dB | +1.72 dB | 52% | 27% |
+| 0.025 | 0.756 | 34.79 dB | 0.985 | +3.57 dB | +1.29 dB | 47% | 20% |
+
+- bpp, PSNR and MS-SSIM all rise with λ, as they should.
+- At the same λ = 0.013, the hyperprior has 2.16 dB more than the factorized model (0.534 bpp, 31.29 dB) for 0.01 bpp more. Not a pure architecture comparison: it also had more training (200k anchor steps + 140k, against 90k).
+
+### Most of the fine-tune happened early
+
+| Step | λ = 0.013 val bpp | val PSNR | λ = 0.0035 val bpp | val PSNR |
+| --- | --- | --- | --- | --- |
+| 250 | 0.690 | 32.21 dB | 0.326 | 29.27 dB |
+| 10,000 | 0.643 | 31.99 dB | 0.308 | 29.12 dB |
+| 60,000 | 0.634 | 32.01 dB | 0.302 | 29.12 dB |
+| 140,000 | 0.632 | 32.19 dB | 0.305 | 29.27 dB |
+
+After 10,000 steps the curves are nearly flat. A future fine-tune (the λ = 0.0483 stretch) probably needs far fewer than 140,000 steps.
+
+### Files
+
+- `checkpoints/hyperprior_l0013.pt`, `checkpoints/hyperprior_l0035.pt`: 84.4 MB each (28.1 MB of weights, the rest is Adam state). Full output in `runs/hyperprior_finetunes/` (188 MB). All gitignored.
+
+### Still open
+
+- The rest of Day 13: decoded latents equal encoded latents bit for bit on all 24 Kodak images. Needs real files first (Days 11–12).
