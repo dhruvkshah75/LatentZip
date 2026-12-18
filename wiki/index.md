@@ -21,6 +21,8 @@ LatentZip is an image codec that learned to compress. A neural network turns a p
 
 [![The demo page: the same photo of two parrots, 9.1 KB as LatentZip on the left and 9.0 KB as JPEG on the right. The JPEG shows large blocks and has lost most of its colour.](images/demo-compare.png)](web-demo.md)
 
+**Both sides are the same photo at the same tiny file size, about 9 KB.** This is not how JPEG normally looks: at its usual quality (75) it looks fine, but this photo then takes 42 KB. The image shows what each format can do with only 9 KB. To match the left side, JPEG needs about 28 KB, three times as much.
+
 ## What you get
 
 - **A real codec, not an estimate.** Photos become files and files become photos. Real file sizes are within 0.6% of what the model predicts.

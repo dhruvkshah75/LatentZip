@@ -47,6 +47,8 @@ python demo/build_gallery.py --out site/demo
 
 The *Website* workflow on GitHub does the same and publishes the result. It only runs when started by hand, and needs the weights to be released first.
 
+The same pages fill the Wiki tab on GitHub. `scripts/sync_wiki.py` converts them; its first lines show the commands. Edit the files in `wiki/`, not the pages on GitHub, or the next update overwrites the change.
+
 ## Rules worth knowing
 
 - **The file format is frozen.** Any change to the header, the tables, the order of values or the prediction needs a new version number in `codec.py`.

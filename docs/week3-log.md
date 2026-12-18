@@ -129,6 +129,8 @@ The range coder is not the bottleneck. ONNX Runtime (optional in the plan) was s
 
 - [Release v0.1.0](https://github.com/dhruvkshah75/LatentZip/releases/tag/v0.1.0) with the four weights files. Downloaded by a fresh install and compared: identical to the local ones.
 - [Website](https://dhruvkshah75.github.io/LatentZip/) and [online demo](https://dhruvkshah75.github.io/LatentZip/demo/). The first run of the workflow failed because GitHub answered the checkout with error 503; the same job passed when run again.
+- The [Wiki tab](https://github.com/dhruvkshah75/LatentZip/wiki) on GitHub, filled from the same files as the website by [`scripts/sync_wiki.py`](../scripts/sync_wiki.py).
+- The comparison image looked as if JPEG always ruins a photo. README, website and demo now say that both sides are 9 KB on purpose, and that JPEG needs about 28 KB to match this one.
 
 ## Still open
 

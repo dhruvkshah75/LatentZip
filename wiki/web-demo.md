@@ -4,6 +4,8 @@ The demo compares LatentZip with JPEG and WebP at the same file size, and then w
 
 ![The comparison: one photo, split by a divider, at the same file size](images/demo-compare.png)
 
+**Both sides are the same photo at the same tiny file size, about 9 KB.** This is not how JPEG normally looks: at its usual quality (75) it looks fine, but this photo then takes 42 KB. The image shows what each format can do with only 9 KB. To match the left side, JPEG needs about 28 KB, three times as much.
+
 - **Compare.** Pick one of the 24 Kodak photos or open your own, choose the quality, and drag the divider. Zoom to 2×, 4× or 8× to see single pixels.
 - **Look inside.** Seven steps from photo to file and back, with the real numbers of that photo: the latent, the hint, the prediction, the cost of every block, the bytes of the file.
 - **Keep the file.** Download the `.lz`, or drop one on the page to decode it.

@@ -18,6 +18,8 @@
 
 ![The demo page: the same photo at the same file size, 9.1 KB as LatentZip on the left and 9.0 KB as JPEG on the right. The JPEG shows large blocks and has lost most of its colour.](docs/images/demo-compare.png)
 
+> **Both sides are the same photo at the same tiny file size, about 9 KB.** This is not how JPEG normally looks: at its usual quality (75) it looks fine, but this photo then takes 42 KB. The image shows what each format can do with only 9 KB. To match the left side, JPEG needs about 28 KB, three times as much.
+
 Instead of hand-designed rules like JPEG's, LatentZip learned how to compress from photos. One network turns an image into a small grid of numbers, a second one predicts those numbers, and a C++ range coder packs what is left into a `.lz` file.
 
 ## Quick start
@@ -122,10 +124,6 @@ docker build -t latentzip . && docker run --rm -p 7860:7860 latentzip
 ```
 
 `python demo/build_gallery.py` writes a version that needs no server. The [demo page of the wiki](https://dhruvkshah75.github.io/LatentZip/web-demo/) covers hosting it on Hugging Face Spaces.
-
-| | |
-|---|---|
-| ![The walkthrough at the bit cost step](docs/images/demo-inside.png) | <img src="docs/images/demo-phone.png" alt="The demo on a phone" width="260"> |
 
 ## Reproduce the numbers
 

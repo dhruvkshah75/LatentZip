@@ -96,6 +96,7 @@ async function render() {
     sides.push(side(RIVAL_NAMES[rival], other, about));
   }
   $("sides").replaceChildren(...sides);
+  $("same-size").hidden = !other;
   $("explain-stats").textContent = other
     ? "PSNR measures how close the pixels are to the original and MS-SSIM how close the structures look. Higher is better for both; MS-SSIM stops at 1."
     : "This is a decoded file, so there is no original to measure it against.";
