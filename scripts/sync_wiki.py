@@ -37,9 +37,10 @@ def picture(name: str, alt: str, width: str = "") -> str:
 
 def convert(text: str, pages: dict[str, str]) -> str:
     text = re.sub(r"\A---\n.*?\n---\n+", "", text, flags=re.S)  # front matter
-    intro = re.search(r'<div class="intro".*?\n# (.*?)\n(.*?)\n<a class.*?\n</div>\n</div>\n', text, flags=re.S)
+    intro = re.search(r'<div class="intro".*?\n# (.*?)\n(.*?)\n<a class.*?\n</div>\n', text, flags=re.S)
     if intro:  # the home page's opening is laid out with HTML
-        text = (picture("logo", "LatentZip", ' width="180"') + f"\n## {intro[1]}\n{intro[2]}\n"
+        logo = picture("logo", "LatentZip", ' width="220"').strip()
+        text = (f'<p align="center">{logo}</p>\n\n## {intro[1]}\n{intro[2]}\n'
                 f"**[Try the demo]({SITE}/demo/)** or **[install it](install.md)**.\n" + text[intro.end():])
     else:
         text = re.sub(r"\A# .*\n+", "", text)  # GitHub shows the page name as the title

@@ -164,16 +164,6 @@ This takes about 8.5 hours on one NVIDIA T4. The [training page](https://dhruvks
 | `tests/` | Test suite, run with `pip install -e ".[dev]"` and `pytest` |
 | `docs/` | Design notes and development logs: [week 1](docs/week1-log.md), [week 2](docs/week2-log.md), [week 3](docs/week3-log.md) |
 
-## Roadmap
-
-- [x] Mean-scale hyperprior trained at four quality levels
-- [x] C++ range coder with Python bindings
-- [x] `.lz` file format, with real file sizes in the results
-- [x] Command-line tool and exported weights
-- [x] Files decode identically on CPU and GPU
-- [x] Web demo, speed benchmark and wiki
-- [ ] A fifth quality level (λ = 0.0483)
-- [ ] Integer prediction network, for guaranteed decoding on every machine
 
 ## References
 

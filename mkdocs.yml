@@ -48,17 +48,21 @@ nav:
       - Command line: cli.md
       - Python: python.md
       - Web demo: web-demo.md
+      - Questions and answers: faq.md
   - How it works:
       - The big picture: how-it-works.md
+      - One photo, step by step: walkthrough.md
       - The networks: networks.md
       - Predicting the bits: entropy-model.md
       - The range coder: range-coder.md
       - The .lz file format: file-format.md
       - Same bits on every machine: determinism.md
+      - Design decisions: design-decisions.md
   - Results:
       - Size and quality: results.md
       - Speed: speed.md
       - Limits: limits.md
+      - Experiments: experiments.md
   - Develop:
       - Train a model: training.md
       - Project guide: development.md

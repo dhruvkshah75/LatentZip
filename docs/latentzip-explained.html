@@ -103,6 +103,13 @@ main td a{color:inherit}
 <h1>How LatentZip works: from pixels to a <code>.lz</code> file</h1>
 <p class="lead">This page follows one photo through the whole codec: how the neural networks read it, how it is turned into a few whole numbers, how each number gets a price in bits, and how those numbers become a file. Every term is explained where it first appears, in <span class="term">bold</span>, and the same word is used for it everywhere after that.</p>
 <p><b>Running example:</b> one Kodak test photo, <b>768 pixels wide and 512 pixels tall</b>. All the sizes on this page are for this photo.</p>
+<figure style="margin:1.4rem 0 .4rem">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.png">
+  <img src="images/architecture-light.png" alt="The encoder turns the image into latent y, the range coder stores it, and the decoder rebuilds the image. A second, smaller network turns y into a summary z and predicts the centre and spread of every value of y for the range coder." style="width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)">
+</picture>
+<figcaption style="font-size:14px;color:var(--muted);margin-top:.4rem">The whole architecture in one picture. The small images are real outputs of the quality 3 model, each showing one channel.</figcaption>
+</figure>
 
 <nav class="toc">
 <b>Contents</b>
@@ -127,6 +134,7 @@ main td a{color:inherit}
 <li><a href="#s18">The finished project around the model</a></li>
 <li><a href="#s19">How the result is judged</a></li>
 <li><a href="#s20">Glossary</a></li>
+<li><a href="#s21">What is left: from estimate to real file</a></li>
 </ol>
 </nav>
 
@@ -1136,6 +1144,46 @@ $$\text{PSNR} = -10 \log_{10}(\text{MSE}) \text{ dB}$$
 <tr><td>Loss, rate R, distortion D</td><td>The one number training lowers; its file-size part; its image-error part</td></tr>
 <tr><td>Gradient, backpropagation, optimiser</td><td>Which way each parameter should move; how all of them are computed; the step that moves them</td></tr>
 </table>
+
+<!-- ============================================================ -->
+<h2 id="s21">21. From an estimated size to a real file: what is left</h2>
+<p>Everything in sections 2–17 is built, and all four quality levels are trained. The range coder (section 14) also works, but <b>only on its own</b>: it has been tested in C++ with a million made-up values and random tables. The two halves are not connected yet. So every size quoted so far is the <b>estimate</b>, the sum of \(-\log_2 p\), not a file on disk. Four small steps remain.</p>
+
+<h3>1. Let Python hand numbers to the range coder</h3>
+<p>The networks run in Python; the range coder is C++. A thin connection (pybind11, a small library that makes C++ functions callable from Python) lets Python pass three things: the list of whole numbers, which table each one uses, and the tables themselves. Bytes come back. Reading works the same way in reverse. No new idea here, only plumbing.</p>
+
+<h3>2. Freeze the summary's tables</h3>
+<p>The 64 bell-curve tables for the latent already exist as whole numbers. The summary <i>z</i> still needs its 128 tables, one per channel (section 14). For each channel, the learned running total is read over a wide range of whole numbers, the range that holds almost all the probability is kept, and it is turned into counts that add up to 65,536.</p>
+<p>These tables are built <b>once per trained model and saved with it</b>, not rebuilt on every machine. Building them uses decimal arithmetic, and if one count came out different by 1 on the receiver's machine, the summary would be read wrong, and everything after it with it.</p>
+
+<h3>3. Write and read the file</h3>
+<p>The sender:</p>
+<ol>
+<li>Runs the encoder <i>g<sub>a</sub></i> → latent <i>y</i>, then the hyper-encoder <i>h<sub>a</sub></i> → summary <i>z</i>, and rounds the summary.</li>
+<li>Writes the rounded summary with its 128 tables.</li>
+<li>Runs <i>h<sub>s</sub></i> on the <b>rounded</b> summary → μ and σ. Never on the unrounded <i>z</i>: the receiver only ever has the rounded one, and both sides must get the same μ and σ.</li>
+<li>For each latent value: computes the residual \(r = \operatorname{round}(y - \mu)\), lets σ pick its scale-table entry, and has the range coder write \(r\) with that table.</li>
+<li>Puts the header in front (section 14).</li>
+</ol>
+<p>The receiver runs the steps of section 15. Training already rebuilt the latent the same way, as μ plus the rounded residual, so the decoder <i>g<sub>s</sub></i> gets exactly the kind of latent it learned from.</p>
+
+<h3>4. Check that it is right</h3>
+<ul>
+<li><b>Size:</b> on all 24 Kodak photos, the real file should be within about 2% of the estimate (the note at the end of section 14 explains the small gap).</li>
+<li><b>Exactness:</b> every whole number the receiver reads must equal the one the sender wrote. Not almost: every single one.</li>
+<li><b>Across machines:</b> the GPU-to-CPU test from section 15, recorded as "X of 96 files decode identically".</li>
+</ul>
+
+<h3>Why one small difference is harmless and the other is not</h3>
+<p><i>h<sub>s</sub></i> gives two numbers for every latent value, and a tiny difference between two machines affects them in completely different ways:</p>
+<table>
+<tr><th>If, on the receiver's machine…</th><th>What happens</th></tr>
+<tr><td>μ is very slightly different</td><td>The receiver adds a slightly different centre to the correct residual. That one value is off by a tiny amount, the image barely changes, and nothing else is affected.</td></tr>
+<tr><td>σ crosses into a different scale-table entry</td><td>The range decoder reads that value with the wrong table. The value is wrong, and the decoder's place in the bits is lost, so <b>every value after it</b> comes out as garbage.</td></tr>
+</table>
+<p>That is why the fix only concerns <i>h<sub>s</sub></i>: run it on the CPU in 32-bit floats on both sides. The large networks <i>g<sub>a</sub></i> and <i>g<sub>s</sub></i> can stay on the GPU, because they never choose a table.</p>
+
+<div class="key"><b>In one sentence:</b> the model already knows how many bits every value deserves; what is left makes the range coder actually spend those bits in a file, and makes sure the receiver picks exactly the same table for every value.</div>
 
 </main>
 
