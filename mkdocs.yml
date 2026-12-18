@@ -1,0 +1,65 @@
+# The project website: the pages in wiki/, built with `mkdocs build --strict` into site/.
+# demo/build_gallery.py --out site/demo puts the static demo next to them.
+site_name: LatentZip
+site_url: https://dhruvkshah75.github.io/LatentZip/
+site_description: A neural image codec written from scratch in PyTorch and C++
+repo_url: https://github.com/dhruvkshah75/LatentZip
+repo_name: dhruvkshah75/LatentZip
+edit_uri: edit/main/wiki/
+docs_dir: wiki
+site_dir: site
+copyright: MIT License
+
+theme:
+  name: material
+  font: false  # the site serves its own font, see wiki/assets/style.css
+  logo: images/icon-dark.png
+  favicon: images/icon-light.png
+  icon: {repo: fontawesome/brands/github}
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Switch to the dark theme}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Switch to the light theme}
+  features: [navigation.sections, navigation.footer, navigation.top, navigation.indexes, content.code.copy, search.highlight, toc.follow]
+
+extra_css: [assets/style.css]
+plugins: [search]
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - def_list
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Use it:
+      - Install: install.md
+      - Command line: cli.md
+      - Python: python.md
+      - Web demo: web-demo.md
+  - How it works:
+      - The big picture: how-it-works.md
+      - The networks: networks.md
+      - Predicting the bits: entropy-model.md
+      - The range coder: range-coder.md
+      - The .lz file format: file-format.md
+      - Same bits on every machine: determinism.md
+  - Results:
+      - Size and quality: results.md
+      - Speed: speed.md
+      - Limits: limits.md
+  - Develop:
+      - Train a model: training.md
+      - Project guide: development.md
+      - Glossary: glossary.md
