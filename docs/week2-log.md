@@ -8,6 +8,8 @@ What was built in Week 2 (Days 8–14 of [the 3-week plan](3-week-plan.md)), wha
 | --- | --- | --- |
 | 8 | Launch the hyperprior anchor runs; Huffman warm-up | Done; both anchors trained (200k steps, 8.5 h); on Kodak +1.3 to +1.6 dB over WebP |
 | 9 | Range coder with a static table | Done; 1M skewed symbols round-trip, 0.02% over entropy |
+| 10 | Per-symbol tables, Gaussian CDFs, escape | Done; 1M values with random tables round-trip, escapes included |
+| 13 (early) | Fine-tune λ = 0.013 and 0.0035 | Running on Kaggle since 18 Dec |
 
 ## Day 8: launch the anchor runs
 
@@ -142,3 +144,64 @@ g++ -O2 -std=c++17 coder/range_coder.cpp coder/test_range_coder.cpp -o build/tes
 
 - Huffman warm-up (Day 8) skipped: the range coder replaces it.
 - Day 10: one table per symbol (table index), the 64 Gaussian CDF tables from the scale table, and an escape for out-of-range values.
+
+## Day 10: one table per value, Gaussian CDF tables, escape
+
+Done when check passes: 1 million values, each with a random one of 64 tables, decode exactly, including 46,519 values outside their table (up to the int32 extremes).
+
+### First: the fine-tunes (Day 13, started early)
+
+The anchors finished early, so the two fine-tunes run while Day 10 is built.
+
+- New flag `--init PATH` in [`scripts/train.py`](../scripts/train.py): loads only the model weights from another run, then starts at step 0 with a fresh Adam. (`--resume` would also load step 200,000 and stop at once.) Test: weights equal the anchor's, step 0, empty optimiser state.
+- [`latentzip-hyperprior-finetunes`](https://www.kaggle.com/code/dhruvkshah75/latentzip-hyperprior-finetunes), version 1, T4 ×2, repo at `8f43b6d`. Inputs: the crops dataset and the output of `latentzip-hyperprior-anchors`.
+
+| Run | GPU | λ | Starts from |
+| --- | --- | --- | --- |
+| `l0013` | 0 | 0.013 | λ = 0.025 anchor |
+| `l0035` | 1 | 0.0035 | λ = 0.0067 anchor |
+
+- 140,000 steps each (≈ 5.8 h at 6.7 steps/s), LR 1e-4 / 1e-2, ×0.1 at step 126,000, `--max-hours 11.2` as a safety cap.
+- `--crops` points at the crops folder only: `/kaggle/input` now also holds the anchors' output, whose PNGs must not end up as training data.
+- Running after 10 minutes, so the notebook found the anchors and the crops.
+
+### Coder: a table index per value
+
+- [`coder/range_coder.h`](../coder/range_coder.h): `CdfTable {cdf, offset}`, and `encode_with_tables(values, indexes, tables) -> bytes` / `decode_with_tables(bytes, indexes, tables) -> values`. Value i uses `tables[indexes[i]]`. This is the interface the Day 11 Python bindings will expose.
+- A table codes `offset .. offset + n − 1` plus one **escape** slot. `cdf` has n + 2 entries, from 0 up to the total.
+- **Escape:** a value outside the table is coded as the escape slot, then its distance d from the table (odd: below, even: above) in a **bypass code**: the bit length of d + 1 as one of 64 equally likely symbols, then its bits, 16 at a time, each chunk equally likely. Costs 6 + log₂(d + 1) bits; no table needed, so any int32 can be stored.
+
+### The 64 Gaussian tables
+
+`gaussian_tables()` in [`latentzip/entropy.py`](../latentzip/entropy.py) returns `(cdfs, offsets)`, one table per `SCALE_TABLE` σ, for k = round(y − μ):
+
+1. Range k = −r … r with r = ⌈6.1 σ⌉: everything but 10⁻⁹ of N(0, σ). From 4 slots (σ = 0.11) to 3,132 (σ = 256).
+2. p(k) = Φ((k + ½)/σ) − Φ((k − ½)/σ), in float64; the escape slot gets what is left (≈ 10⁻⁹).
+3. Counts: 1 for every slot, the rest of 2¹⁶ shared out by probability (rounded), leftovers to k = 0.
+4. Stored as running totals (the CDF). Built from fixed numbers, so the integers are the same on every machine.
+
+Cost of 16-bit counts against the exact Gaussian:
+
+| σ | Slots | Entropy (bits / value) | Extra bits / value |
+| --- | --- | --- | --- |
+| 0.11 | 4 | 0.0001 | 0.00005 |
+| 1.29 | 18 | 2.449 | 0.0001 (0.006%) |
+| 5.64 | 72 | 4.546 | 0.0005 (0.011%) |
+| 27.9 | 344 | 6.852 | 0.0027 (0.039%) |
+| 256 | 3,132 | 10.047 | 0.031 (0.31%) |
+
+- The first version (round down after reserving 1 per slot) lost 0.045 bits at σ = 256. Plain rounding with a minimum of 1 failed: for wide σ, thousands of tail slots bumped to 1 overran the total by up to 1,300 counts.
+- Large σ are rare in practice, so the average loss on real images should be far below 0.3%. Day 12 measures it.
+
+### Tests
+
+- [`coder/test_range_coder.cpp`](../coder/test_range_coder.cpp): 64 random tables (1–300 slots), 1,000,000 values with random table indexes, about 4.7% escaped (just outside, ±10⁶ away, and INT32_MIN / INT32_MAX). Round trip exact, 617,142 bytes, 0.14 s for the whole test binary.
+- A copy whose bypass decoder reads 15-bit chunks instead of 16 fails it, so the test catches escape bugs.
+- `tests/test_entropy.py`: every table sums to 2¹⁶, every slot ≥ 1, values match the offsets, the loss is under 0.035 bits per value, and two builds give identical tables.
+- 32 Python tests pass (2 new).
+
+### Still open
+
+- Day 11: pybind11 bindings so Python can call `encode_with_tables` / `decode_with_tables` with these tables.
+- z still needs its tables (one per channel, from the learned factorized CDFs); Day 12.
+- Download the fine-tunes when the session ends, then run `evaluate.py` on them.

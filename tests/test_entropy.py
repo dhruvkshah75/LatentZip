@@ -84,3 +84,21 @@ def test_scale_index_rounds_sigma_up_to_a_table_entry():
     i = scale_index(s)
     assert i[0] == 0 and i[1] == 0 and i[3] == 63
     assert SCALE_TABLE[i[2] - 1] < 1.0 <= SCALE_TABLE[i[2]]
+
+
+def test_gaussian_tables_are_valid_and_cost_close_to_the_gaussian():
+    from latentzip.entropy import SCALE_TABLE, gaussian_tables
+
+    cdfs, offsets = gaussian_tables()
+    assert len(cdfs) == len(offsets) == 64
+    for cdf, off, s in zip(cdfs, offsets, SCALE_TABLE.double()):
+        c = torch.tensor(cdf, dtype=torch.float64)
+        counts = c[1:] - c[:-1]
+        assert cdf[0] == 0 and cdf[-1] == 2**16 and counts.min() >= 1  # every slot codable
+        k = torch.arange(off, -off + 1, dtype=torch.float64)
+        assert len(counts) == len(k) + 1  # values off .. -off, then escape
+        p = torch.special.ndtr((k + 0.5) / s) - torch.special.ndtr((k - 0.5) / s)
+        entropy = -(p[p > 0] * torch.log2(p[p > 0])).sum()
+        cost = -(p * torch.log2(counts[:-1] / 2**16)).sum()
+        assert cost - entropy < 0.035  # bits per value lost to 16-bit counts (worst: sigma = 256, 0.031)
+    assert gaussian_tables() == (cdfs, offsets)  # deterministic

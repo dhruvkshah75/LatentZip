@@ -38,3 +38,20 @@ private:
     size_t size_, pos_ = 0;
     uint32_t code_ = 0, range_ = 0xFFFFFFFFu, r_ = 0;
 };
+
+// ---- Day 10: many tables, one chosen per value ----
+//
+// A table codes the integers offset .. offset + n - 1 plus one escape slot. cdf has n + 2 entries:
+// cdf[0] = 0, slot j (value offset + j, or escape when j = n) owns [cdf[j], cdf[j + 1]), cdf[n + 1] = total
+// (<= 2^16), and every slot has width >= 1. A value outside the table is coded as escape followed by
+// its distance from the table in a bypass code (fixed cost, no table), so any int32 can be stored.
+struct CdfTable {
+    std::vector<uint32_t> cdf;
+    int32_t offset;
+};
+
+// values[i] is coded with tables[indexes[i]]. The decoder needs the same indexes and tables.
+std::vector<uint8_t> encode_with_tables(const std::vector<int32_t>& values, const std::vector<int32_t>& indexes,
+                                        const std::vector<CdfTable>& tables);
+std::vector<int32_t> decode_with_tables(const std::vector<uint8_t>& bytes, const std::vector<int32_t>& indexes,
+                                        const std::vector<CdfTable>& tables);

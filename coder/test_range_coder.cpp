@@ -1,7 +1,9 @@
 // Round-trip test for the range coder. Build and run:
 //   g++ -O2 -std=c++17 coder/range_coder.cpp coder/test_range_coder.cpp -o build/test_range_coder && build/test_range_coder
-// Exit code 0 = every case decodes exactly and the skewed table's size is within 1% of its entropy.
+// Exit code 0 = every case decodes exactly and the skewed table's size is within 1% of its entropy;
+// with 64 tables, values with random table indexes (some far outside their table) decode exactly.
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -45,6 +47,47 @@ static bool round_trip(const char* name, const std::vector<uint32_t>& freqs, siz
     return ok;
 }
 
+// Day 10: 64 random tables, each value picks one; about 1% of values lie outside their table.
+static bool tables_round_trip(size_t n) {
+    std::mt19937 rng(7);
+    std::vector<CdfTable> tables(64);
+    for (auto& t : tables) {
+        int size = 1 + rng() % 300;                     // regular slots, plus 1 escape slot
+        t.offset = -int32_t(rng() % 150);
+        std::vector<double> w(size + 1);
+        for (int j = 0; j < size; j++) w[j] = std::exp(-std::abs(j + t.offset) * (0.05 + (rng() % 100) / 100.0));
+        w[size] = 1e-4;                                 // escape: rare
+        double sum = 0;
+        for (double x : w) sum += x;
+        uint32_t spare = 65536 - (size + 1);            // every slot gets 1, the rest is shared out
+        t.cdf = {0};
+        for (double x : w) t.cdf.push_back(t.cdf.back() + 1 + uint32_t(x / sum * spare));
+        t.cdf.back() += 65536 - t.cdf.back();           // rounding leftovers to the escape slot
+    }
+    std::vector<int32_t> values(n), indexes(n);
+    std::uniform_real_distribution<double> u(0, 1);
+    size_t escaped = 0;
+    for (size_t i = 0; i < n; i++) {
+        const CdfTable& t = tables[indexes[i] = rng() % 64];
+        int32_t size = int32_t(t.cdf.size()) - 2;
+        if (u(rng) < 0.01) {                            // out of range: just outside, far away, or an int32 extreme
+            int32_t far[] = {t.offset - 1, t.offset + size, t.offset - 1000000, t.offset + 70000, INT32_MIN, INT32_MAX};
+            values[i] = far[rng() % 6];
+            escaped++;
+        } else {
+            uint32_t target = rng() % 65536;            // draw a value from the table itself
+            int32_t j = int32_t(std::upper_bound(t.cdf.begin(), t.cdf.end(), target) - t.cdf.begin() - 1);
+            values[i] = j < size ? t.offset + j : INT32_MAX;
+            escaped += j == size;
+        }
+    }
+    std::vector<uint8_t> bytes = encode_with_tables(values, indexes, tables);
+    bool ok = decode_with_tables(bytes, indexes, tables) == values;
+    std::printf("64 tables: %zu values (%zu escaped) -> %zu bytes, round trip %s\n", n, escaped, bytes.size(),
+                ok ? "OK" : "FAIL");
+    return ok;
+}
+
 int main() {
     bool ok = true;
 
@@ -59,6 +102,7 @@ int main() {
 
     ok &= round_trip("uniform bytes", std::vector<uint32_t>(256, 1), 100000, true);
     ok &= round_trip("single symbol", skewed, 1, false);
+    ok &= tables_round_trip(1000000);
 
     std::printf(ok ? "all passed\n" : "FAILED\n");
     return ok ? 0 : 1;
