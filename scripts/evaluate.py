@@ -1,6 +1,6 @@
 """Score a trained checkpoint on Kodak with estimated bits, and compare it to JPEG at the same bpp.
 
-    .venv/bin/python scripts/evaluate.py checkpoints/factorized_l0013.pt
+    .venv/bin/python scripts/evaluate.py checkpoints/factorized_lambda0.013.pt
 
 bpp is estimated: the sum of -log2(likelihood) of the rounded latents, before any range coder.
 The output is clamped and rounded to 8 bits, as a saved PNG would be. Averages are over the

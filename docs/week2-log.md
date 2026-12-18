@@ -65,8 +65,8 @@ The hyperprior ran at **6.7 steps/s** per T4, the same as the factorized model, 
 
 | File | Size |
 | --- | --- |
-| `checkpoints/hyperprior_l0025.pt` | 84.4 MB |
-| `checkpoints/hyperprior_l0067.pt` | 84.4 MB |
+| `checkpoints/hyperprior_q4_lambda0.025.pt` | 84.4 MB |
+| `checkpoints/hyperprior_q2_lambda0.0067.pt` | 84.4 MB |
 
 - Each is a copy of the run's `last.pt` (gitignored): model weights, Adam state, AMP scaler, step and args. The weights alone are 28.1 MB (7,027,619 float32 parameters); Adam's two moment buffers per parameter make up the rest.
 - Full outputs (logs, `val_*.png`, `curves.png`) in `runs/hyperprior_anchors_s1/` (198 MB).
@@ -77,8 +77,8 @@ The hyperprior ran at **6.7 steps/s** per T4, the same as the factorized model, 
 `scripts/evaluate.py` on all 24 Kodak images (estimated bits, 8-bit output, run on the laptop GPU). JPEG and WebP at the same bpp are read off their Kodak curves in `results/baselines_kodak.csv`.
 
 ```
-.venv/bin/python scripts/evaluate.py checkpoints/hyperprior_l0067.pt
-.venv/bin/python scripts/evaluate.py checkpoints/hyperprior_l0025.pt
+.venv/bin/python scripts/evaluate.py checkpoints/hyperprior_q2_lambda0.0067.pt
+.venv/bin/python scripts/evaluate.py checkpoints/hyperprior_q4_lambda0.025.pt
 ```
 
 | Model | bpp | PSNR | MS-SSIM | JPEG, same bpp | WebP, same bpp |
@@ -236,7 +236,13 @@ After 10,000 steps the curves are nearly flat. A future fine-tune (the λ = 0.04
 
 ### Files
 
-- `checkpoints/hyperprior_l0013.pt`, `checkpoints/hyperprior_l0035.pt`: 84.4 MB each (28.1 MB of weights, the rest is Adam state). Full output in `runs/hyperprior_finetunes/` (188 MB). All gitignored.
+- `checkpoints/hyperprior_q3_lambda0.013.pt`, `checkpoints/hyperprior_q1_lambda0.0035.pt`: 84.4 MB each (28.1 MB of weights, the rest is Adam state). Full output in `runs/hyperprior_finetunes/` (188 MB). All gitignored.
+
+Weights were renamed on 19 Dec so the name says the quality level and λ: `hyperprior_q1_lambda0.0035.pt` (smallest file), `q2_lambda0.0067`, `q3_lambda0.013`, `q4_lambda0.025` (best quality), and `factorized_lambda0.013.pt`. The Kaggle and `runs/` folders keep their old names (`l0035`, `l0067`, `l0013`, `l0025`). `-q 1` to `-q 4` can use the same numbers in the CLI.
+
+### Notebook
+
+[`notebooks/try_hyperprior.ipynb`](../notebooks/try_hyperprior.ipynb): set `IMAGE_PATH` and `QUALITY` (1–4), Run All. Shows the original next to the decoded image, then sizes, bpp, PSNR and MS-SSIM (estimated size). On kodim23 it goes from 6.1 KB, 33.68 dB (quality 1) to 18.0 KB, 37.82 dB (quality 4).
 
 ### Still open
 

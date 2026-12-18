@@ -370,7 +370,7 @@ After 3,400 steps: bpp ≈ 0.6 (train and val), val PSNR 24.7 dB. The bpp settle
 - bpp first rises to ≈ 0.72 around step 12,000, then falls steadily as the entropy model catches up; PSNR keeps climbing the whole run.
 - The LR drop adds ≈ 0.1–0.15 dB. Train and val curves overlap, so no overfitting; bpp is smooth, so `--lr-entropy 1e-3` is not needed.
 - These are 4 DIV2K validation crops, not Kodak; the Kodak comparison is Day 7.
-- Weights: `checkpoints/factorized_l0013.pt` (gitignored; copy of `last.pt`). Full output in `runs/factorized_l0013/`. Load with `FactorizedPrior().load_state_dict(torch.load(path, weights_only=False)["model"])`.
+- Weights: `checkpoints/factorized_lambda0.013.pt` (gitignored; copy of `last.pt`). Full output in `runs/factorized_l0013/`. Load with `FactorizedPrior().load_state_dict(torch.load(path, weights_only=False)["model"])`.
 
 ### Try it on any image
 
@@ -393,7 +393,7 @@ Two results. The Day 6 model beats JPEG on Kodak by **1.90 dB at the same file s
 [`scripts/evaluate.py`](../scripts/evaluate.py) runs a checkpoint on all 24 Kodak images and compares it to JPEG at the same bpp.
 
 ```
-.venv/bin/python scripts/evaluate.py checkpoints/factorized_l0013.pt
+.venv/bin/python scripts/evaluate.py checkpoints/factorized_lambda0.013.pt
 ```
 
 | | bpp | PSNR | MS-SSIM |

@@ -22,10 +22,20 @@ The weights are not in git. Download them from the Kaggle run (needs a [Kaggle A
 
 ```bash
 kaggle kernels output dhruvkshah75/latentzip-factorized-l0013 -p runs/factorized_l0013
-cp runs/factorized_l0013/run/last.pt checkpoints/factorized_l0013.pt
+cp runs/factorized_l0013/run/last.pt checkpoints/factorized_lambda0.013.pt
 ```
 
 Then open [`notebooks/try_factorized_prior.ipynb`](notebooks/try_factorized_prior.ipynb), set `IMAGE_PATH`, and run all cells. It shows the input image, the encoded `y` size, the decoded image, and the raw / original / compressed sizes.
+
+For the newer and better hyperprior model, open [`notebooks/try_hyperprior.ipynb`](notebooks/try_hyperprior.ipynb) and set `IMAGE_PATH` and `QUALITY` (1–4). Its weights come from two Kaggle runs:
+
+| File in `checkpoints/` | Quality | Copy of `last.pt` from |
+|---|---|---|
+| `hyperprior_q1_lambda0.0035.pt` | 1, smallest file | `latentzip-hyperprior-finetunes`, folder `l0035` |
+| `hyperprior_q2_lambda0.0067.pt` | 2 | `latentzip-hyperprior-anchors`, folder `l0067` |
+| `hyperprior_q3_lambda0.013.pt` | 3 | `latentzip-hyperprior-finetunes`, folder `l0013` |
+| `hyperprior_q4_lambda0.025.pt` | 4, best quality | `latentzip-hyperprior-anchors`, folder `l0025` |
+| `factorized_lambda0.013.pt` | older baseline model | `latentzip-factorized-l0013`, folder `run` |
 
 In code:
 
@@ -35,7 +45,7 @@ from latentzip.codec import load_image, tensor_to_image
 from latentzip.models import FactorizedPrior
 
 model = FactorizedPrior()
-model.load_state_dict(torch.load("checkpoints/factorized_l0013.pt", weights_only=True)["model"])
+model.load_state_dict(torch.load("checkpoints/factorized_lambda0.013.pt", weights_only=True)["model"])
 model.eval()
 
 x = load_image("photo.png")                       # (1, 3, H, W) in [0, 1], any size
