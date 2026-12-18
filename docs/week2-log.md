@@ -6,7 +6,7 @@ What was built in Week 2 (Days 8–14 of [the 3-week plan](3-week-plan.md)), wha
 
 | Day | Topic | Status |
 | --- | --- | --- |
-| 8 | Launch the hyperprior anchor runs; Huffman warm-up | Runs launched (session 1 of 2); first-hour check and Huffman open |
+| 8 | Launch the hyperprior anchor runs; Huffman warm-up | Done; both anchors finished 200k steps in 8.5 h (Huffman skipped) |
 | 9 | Range coder with a static table | Done; 1M skewed symbols round-trip, 0.02% over entropy |
 
 ## Day 8: launch the anchor runs
@@ -41,11 +41,40 @@ python scripts/train.py --model hyperprior --crops /kaggle/input --out /kaggle/w
 - The Kaggle session was still running after 5 minutes, so the clone and the 2-GPU check passed.
 - Kaggle's API shows no output until the session ends, so falling bpp and rising val PSNR are not yet confirmed.
 
+### Result: both anchors finished in one session
+
+The hyperprior ran at **6.7 steps/s** per T4, the same as the factorized model, not the 5.5 I estimated. So both runs reached all 200,000 steps (LR ×0.1 at 180,000) in **8.5 h** and the session ended early. No second session is needed.
+
+| Step | λ = 0.025 val bpp | val PSNR | λ = 0.0067 val bpp | val PSNR |
+| --- | --- | --- | --- | --- |
+| 1,000 | 0.720 | 21.89 dB | 0.408 | 22.05 dB |
+| 10,000 | 0.985 | 28.83 dB | 0.484 | 27.76 dB |
+| 30,000 | 0.936 | 31.49 dB | 0.477 | 29.28 dB |
+| 100,000 | 0.866 | 32.71 dB | 0.441 | 30.00 dB |
+| 180,000 (LR ×0.1) | 0.847 | 33.12 dB | 0.438 | 30.43 dB |
+| **200,000** | **0.849** | **33.29 dB** | **0.439** | **30.55 dB** |
+
+- Done-when check passes: after the first rise (as on Day 6), bpp falls and val PSNR climbs the whole run. Train and val curves stay together, so no overfitting.
+- On the same 4 validation crops, the Day 6 factorized model (λ = 0.013) had 0.583 bpp, 30.27 dB. The λ = 0.0067 hyperprior beats that quality with about 25% fewer bits. Kodak numbers come from `evaluate.py`.
+- The LR drop adds ≈ 0.15–0.2 dB.
+- GPU quota: ≈ 8.6 h used by this session.
+
+### Weights
+
+| File | Size |
+| --- | --- |
+| `checkpoints/hyperprior_l0025.pt` | 84.4 MB |
+| `checkpoints/hyperprior_l0067.pt` | 84.4 MB |
+
+- Each is a copy of the run's `last.pt` (gitignored): model weights, Adam state, AMP scaler, step and args. The weights alone are 28.1 MB (7,027,619 float32 parameters); Adam's two moment buffers per parameter make up the rest.
+- Full outputs (logs, `val_*.png`, `curves.png`) in `runs/hyperprior_anchors_s1/` (198 MB).
+- Load with `MeanScaleHyperprior().load_state_dict(torch.load(path, weights_only=False)["model"])`.
+
 ### Still open
 
-- Done-when check: both runs log falling bpp and rising val PSNR after the first hour (read `log.csv` when the session ends).
-- Huffman warm-up in C++: round-trip a byte stream.
-- Day 10: resume both runs (add this notebook's output as input, `--resume .../last.pt`, `--steps` from the measured speed), then run `scripts/evaluate.py` on them.
+- Run `scripts/evaluate.py` on both anchors (Kodak, against JPEG).
+- Huffman warm-up skipped: the range coder (Day 9) replaces it.
+- Day 13 fine-tunes can start now: λ = 0.013 from the 0.025 weights, λ = 0.0035 from the 0.0067 weights.
 
 ## Day 9: range coder with a static table
 
