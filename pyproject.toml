@@ -20,8 +20,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "compressai"]
-demo = ["gradio"]
+dev = ["pytest", "compressai", "httpx", "latentzip[demo]"]
+demo = ["fastapi", "uvicorn", "python-multipart"]
 
 [project.scripts]
 latentzip = "latentzip.cli:main"

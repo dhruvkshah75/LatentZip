@@ -1,0 +1,14 @@
+.git
+.venv
+build
+checkpoints
+data
+runs
+results
+notebooks
+docs
+demo/gallery
+demo/web/node_modules
+**/__pycache__
+**/*.so
+*.egg-info

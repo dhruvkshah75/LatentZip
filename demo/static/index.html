@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LatentZip: a photo codec that learned to compress</title>
+    <meta name="description" content="Compare a neural image codec with JPEG and WebP at the same file size, and look inside it step by step." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23257de0'/%3E%3Cpath d='M3 3h4v4H3zM9 9h4v4H9z' fill='%23fff'/%3E%3Cpath d='M9 3h4v4H9z' fill='%23fff' opacity='.55'/%3E%3Cpath d='M3 9h4v4H3z' fill='%23fff' opacity='.25'/%3E%3C/svg%3E" />
+    <script>
+      // before first paint, so a saved theme does not flash
+      document.documentElement.dataset.theme =
+        localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
+    <script type="module" crossorigin src="./assets/index-DWWh_JWD.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BA9WgcOi.css">
+  </head>
+  <body>
+    <a class="skip" href="#compare">Skip to the comparison</a>
+    <header class="bar">
+      <span class="brand">LatentZip</span>
+      <nav>
+        <a href="#inside">Inside the codec</a>
+        <a href="#results">Results</a>
+        <a href="https://github.com/dhruvkshah75/LatentZip">GitHub</a>
+        <button id="theme" class="quiet" type="button"></button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>The same photo quality in less than half the bits of JPEG</h1>
+        <p>
+          LatentZip is an image codec that learned to compress by studying photos, instead of following hand-written
+          rules. <span id="headline"></span>
+        </p>
+      </section>
+
+      <section id="compare" aria-labelledby="compare-title">
+        <h2 id="compare-title" class="visually-hidden">Compare at the same file size</h2>
+        <div class="film" id="film" role="radiogroup" aria-label="Kodak test photos"></div>
+
+        <div class="controls">
+          <fieldset class="segmented" id="quality"><legend>Quality</legend></fieldset>
+          <fieldset class="segmented" id="rival"><legend>Compare with</legend></fieldset>
+          <fieldset class="segmented" id="zoom"><legend>Zoom</legend></fieldset>
+          <div class="files">
+            <label class="button live-only">Open a photo or .lz file
+              <input id="file" type="file" accept="image/*,.lz" class="visually-hidden" />
+            </label>
+            <a class="button" id="download" download>Download .lz</a>
+          </div>
+        </div>
+
+        <p class="alert" id="alert" role="alert" hidden></p>
+        <p class="note" id="note" hidden></p>
+
+        <div class="stage" id="stage">
+          <div class="layer" id="layer-rival"><img alt="" draggable="false" /></div>
+          <div class="layer" id="layer-ours"><img alt="" draggable="false" /></div>
+          <span class="tag left" id="tag-ours"></span>
+          <span class="tag right" id="tag-rival"></span>
+          <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Divider between LatentZip and the other codec"
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span></span></div>
+          <div class="busy" id="busy" role="status"></div>
+        </div>
+
+        <div class="sides" id="sides"></div>
+        <p class="fine" id="explain-stats"></p>
+      </section>
+
+      <section id="inside" aria-labelledby="inside-title">
+        <div class="heading">
+          <h2 id="inside-title">Inside the codec</h2>
+          <button class="button" id="play" type="button">Play all steps</button>
+        </div>
+        <div class="walk">
+          <ol class="steps" id="steps"></ol>
+          <div class="step" id="step" aria-live="polite">
+            <div class="step-text"><h3 id="step-title"></h3><p id="step-text"></p></div>
+            <div class="step-view" id="step-view"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="results" aria-labelledby="results-title">
+        <h2 id="results-title">Quality at every file size</h2>
+        <p class="lead">
+          Average over the 24 Kodak photos, measured on real files. A curve further up and to the left is better: higher
+          quality from fewer bits. <span id="chart-note"></span>
+        </p>
+        <div id="chart"></div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Test photos: the <a href="https://r0k.us/graphics/kodak/">Kodak Lossless True Color Image Suite</a>. JPEG and
+        WebP files are made with Pillow's default settings, at the highest quality that fits in the size of the .lz
+        file.
+      </p>
+    </footer>
+    <div class="drop" id="drop" hidden>Drop a photo or a .lz file</div>
+  </body>
+</html>

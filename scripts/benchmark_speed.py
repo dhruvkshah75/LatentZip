@@ -9,14 +9,13 @@ h_s runs on the CPU on both rows (see latentzip/codec.py). Close other programs 
 """
 
 import argparse
-import platform
 import time
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from latentzip.codec import Codec, compress, decompress, load_image
+from latentzip.codec import Codec, compress, decompress, device_name, load_image
 
 
 class TimedTables:
@@ -36,14 +35,6 @@ class TimedTables:
 
     def decode(self, *args):
         return self._timed(self.tables.decode, *args)
-
-
-def cpu_name() -> str:
-    try:
-        lines = Path("/proc/cpuinfo").read_text().splitlines()
-        return next(line.split(": ")[1] for line in lines if line.startswith("model name"))
-    except (OSError, StopIteration):
-        return platform.processor() or platform.machine()
 
 
 def benchmark(device, paths, quality, runs) -> np.ndarray:
@@ -83,9 +74,9 @@ def main():
     if not paths:
         raise SystemExit(f"no PNGs in {args.kodak}")
 
-    devices = [("cpu", f"{cpu_name()} ({torch.get_num_threads()} threads)")]
+    devices = [("cpu", f"{device_name('cpu')} ({torch.get_num_threads()} threads)")]
     if torch.cuda.is_available():
-        devices.append(("cuda", torch.cuda.get_device_name()))
+        devices.append(("cuda", device_name("cuda")))
     lines = ["| Device | Encode | networks | range coder | Decode | networks | range coder |", "|---|---|---|---|---|---|---|"]
     for device, name in devices:
         en, ec, dn, dc = benchmark(device, paths, args.quality, args.runs)

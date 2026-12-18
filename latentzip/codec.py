@@ -20,6 +20,7 @@ Kodak images (docs/week3-log.md). z_hat holds whole numbers, so both ends feed h
 
 import copy
 import functools
+import platform
 import struct
 import zlib
 from dataclasses import dataclass
@@ -62,6 +63,17 @@ def tensor_to_image(tensor: torch.Tensor) -> Image.Image:
         .numpy()
     )
     return Image.fromarray(arr)
+
+
+def device_name(device: str) -> str:
+    """"cuda" or "cpu" -> the name of the GPU or CPU, for timings."""
+    if device == "cuda":
+        return torch.cuda.get_device_name()
+    try:
+        lines = Path("/proc/cpuinfo").read_text().splitlines()
+        return next(line.split(": ")[1] for line in lines if line.startswith("model name"))
+    except (OSError, StopIteration):
+        return platform.processor() or "CPU"
 
 
 @functools.cache
