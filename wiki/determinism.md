@@ -31,7 +31,9 @@ All 24 Kodak photos at all 4 qualities, 96 files. The decoded integers and table
 | Encode on an NVIDIA RTX 3050 laptop GPU, decode on the CPU | 96 of 96 |
 | The same GPU files, decoded with different CPU kernels on one thread | 96 of 96 |
 
+Then a second machine: the 96 files of the [online demo](https://dhruvkshah75.github.io/LatentZip/demo/) were written on a GitHub server with an AMD EPYC processor. On the Intel laptop, all 96 decode to the same picture, with no pixel value off by more than 1, and compressing the same photos there gives byte-identical files.
+
 Run it yourself with `python scripts/check_determinism.py`.
 
 !!! note "What this does not prove"
-    All three checks ran on one laptop. Float64 makes a mismatch on another machine extremely unlikely, but not impossible. A guarantee would need the prediction network to run in whole-number arithmetic (Ballé et al., *Integer networks*, 2019). The file's checksum would not notice a mismatch, because the file itself is intact.
+    Two machines are not all machines. Float64 makes a mismatch extremely unlikely, but not impossible. A guarantee would need the prediction network to run in whole-number arithmetic (Ballé et al., *Integer networks*, 2019). The file's checksum would not notice a mismatch, because the file itself is intact.

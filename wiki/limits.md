@@ -14,6 +14,6 @@ What LatentZip does not do well, or not at all.
 
 **Pixels only.** No transparency, no EXIF data, no colour profiles, 8 bits per colour.
 
-**Decoding on other machines is tested, not guaranteed.** [The details](determinism.md).
+**Decoding on every machine is tested on two, not guaranteed.** [The details](determinism.md).
 
 **Not the state of the art.** Newer learned codecs use context models, attention and far larger networks, and beat this one. LatentZip is a compact design from 2018, built to be read and understood. The comparison here is with JPEG and WebP, not with AVIF, HEIC or JPEG XL.

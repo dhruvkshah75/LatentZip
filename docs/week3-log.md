@@ -10,7 +10,7 @@ What was built in Week 3 (Days 11–20 of [the 3-week plan](3-week-plan.md), in 
 | 12 | Tables for z, `.lz` files | Done; real size within 0.32–0.53% of the estimate (target: 2%) |
 | 13, 16 | Bit-exact and cross-device test | Done; **96 of 96** files identical in all three checks |
 | 14, 19 | Real rate–distortion results | Done; BD-rate −53.0% vs JPEG, −28.3% vs WebP (PSNR) |
-| 15 | Weights and command-line tool | Done; round trip works in a fresh environment. Release not published yet |
+| 15 | Weights and command-line tool | Done; round trip works in a fresh environment. [Release v0.1.0](https://github.com/dhruvkshah75/LatentZip/releases/tag/v0.1.0) published |
 | 17 | Web demo | Done; live server, static gallery, Docker |
 | 18 | Speed benchmark | Done; 61 / 64 ms on the laptop GPU, 363 / 559 ms on the CPU |
 | 20 | README, wiki, CI | Done |
@@ -65,7 +65,7 @@ The number of threads made no difference. So float32 on the CPU passes a test on
 | Encode with the networks on the RTX 3050, decode on the CPU | 96 of 96 |
 | The same GPU files, decoded on one thread without oneDNN | 96 of 96 |
 
-Not covered: a second physical machine. One extra data point: the demo's Docker container, with another PyTorch build, wrote a byte-identical file for kodim23 at quality 3 on the same laptop.
+A second machine, after publishing: the online demo's 96 files were written by a GitHub server with an AMD EPYC 9V74. On the Intel laptop all 96 decode to the same picture (largest pixel difference 1), and compressing the same photos on its CPU gives byte-identical files.
 
 ## Day 15: weights and command-line tool
 
@@ -125,8 +125,11 @@ The range coder is not the bottleneck. ONNX Runtime (optional in the plan) was s
 - `notebooks/try_hyperprior.ipynb` writes a real file now.
 - Removed: the demo stub, the Gradio extra, and `compressai` from the dev extra (nothing imported it).
 
+## Published
+
+- [Release v0.1.0](https://github.com/dhruvkshah75/LatentZip/releases/tag/v0.1.0) with the four weights files. Downloaded by a fresh install and compared: identical to the local ones.
+- [Website](https://dhruvkshah75.github.io/LatentZip/) and [online demo](https://dhruvkshah75.github.io/LatentZip/demo/). The first run of the workflow failed because GitHub answered the checkout with error 503; the same job passed when run again.
+
 ## Still open
 
-- Publish the weights as release v0.1.0, then run the *Website* workflow. Until then, downloads and the website links do not work.
-- Try decoding on a second physical machine.
 - Optional: a fifth quality level (λ = 0.0483), ONNX Runtime timings, an integer h_s.

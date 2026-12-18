@@ -95,7 +95,7 @@ The [wiki](https://dhruvkshah75.github.io/LatentZip/how-it-works/) explains ever
 
 **Real against estimated size.** Papers often report the size a model predicts, without writing a file. Here both are measured, and real files are 0.32% to 0.53% larger. The difference comes from rounding probabilities to 16-bit integer tables, rounding each predicted spread up to one of 64 tables, and a 26-byte header.
 
-**Determinism.** The decoder repeats the encoder's prediction. If one predicted spread differs in its last digit and lands in another table, the rest of the file decodes to noise. So the prediction network always runs on the CPU in float64. float32 was not enough: with different CPU kernels, only 9 of 96 files survived. With float64, all 96 (24 images × 4 qualities) decode bit for bit identically on the same CPU, from GPU to CPU, and with the different kernels. All of this was tested on one laptop, so other machines are very likely but not proven. [More](https://dhruvkshah75.github.io/LatentZip/determinism/)
+**Determinism.** The decoder repeats the encoder's prediction. If one predicted spread differs in its last digit and lands in another table, the rest of the file decodes to noise. So the prediction network always runs on the CPU in float64. float32 was not enough: with different CPU kernels, only 9 of 96 files survived. With float64, all 96 (24 images × 4 qualities) decode bit for bit identically on the same CPU, from GPU to CPU, and with the different kernels. All 96 files written on a second machine, a server with an AMD processor, also decode correctly on the Intel laptop. [More](https://dhruvkshah75.github.io/LatentZip/determinism/)
 
 **Speed.** One 768×512 image at quality 3, mean of 10 runs over the 24 images:
 
