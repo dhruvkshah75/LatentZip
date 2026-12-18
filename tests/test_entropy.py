@@ -102,3 +102,23 @@ def test_gaussian_tables_are_valid_and_cost_close_to_the_gaussian():
         cost = -(p * torch.log2(counts[:-1] / 2**16)).sum()
         assert cost - entropy < 0.035  # bits per value lost to 16-bit counts (worst: sigma = 256, 0.031)
     assert gaussian_tables() == (cdfs, offsets)  # deterministic
+
+
+def test_factorized_tables_are_valid_and_cost_close_to_the_density():
+    from latentzip.entropy import factorized_tables
+
+    torch.manual_seed(0)
+    density = FactorizedDensity(8)
+    with torch.no_grad():  # trained-looking: every channel a different shape and centre
+        for p in density.parameters():
+            p.add_(0.5 * torch.randn_like(p))
+    cdfs, offsets = factorized_tables(density)
+    assert len(cdfs) == len(offsets) == 8
+    for c, (cdf, off) in enumerate(zip(cdfs, offsets)):
+        counts = torch.tensor(cdf).diff().double()
+        assert cdf[0] == 0 and cdf[-1] == 2**16 and counts.min() >= 1
+        k = torch.arange(off, off + len(counts) - 1.0).view(1, 1, 1, -1).expand(1, 8, 1, -1).contiguous()
+        p = density.likelihood(k)[0, c, 0].double()  # the float likelihood the estimate uses
+        assert abs(p.sum() - 1) < 1e-4  # the table covers the channel
+        assert (p * torch.log2(p / (counts[:-1] / 2**16))).sum() < 0.01  # bits per value lost to integer counts
+    assert factorized_tables(density) == (cdfs, offsets)  # deterministic
