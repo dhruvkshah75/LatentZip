@@ -10,6 +10,7 @@ dist/
 .ipynb_checkpoints/
 
 # datasets, weights and outputs stay out of git
+data/
 data/*
 !data/.gitkeep
 checkpoints/*
