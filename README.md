@@ -23,11 +23,11 @@ Bits saved compares bpp at equal PSNR, read off the average JPEG and WebP curves
 
 ## How it works
 
-```mermaid
-flowchart LR
-    X[Image] --> GA[Encoder] --> Y[Latent y] --> Q[Round] --> GS[Decoder] --> XH[Decoded image]
-    Y --> HA[Hyper-encoder] --> Z[Hint z, rounded] --> HS[Hyper-decoder]
-    HS -->|mean and scale for every value| Q
+```text
+image ─► encoder ─► y ─┬──────────────────────────────────────► round ─► decoder ─► decoded image
+                       │                                          ▲
+                       └─► hyper-encoder ─► z ─► hyper-decoder ───┘
+                                                 (mean and scale of each value)
 ```
 
 1. The **encoder** turns the image into a latent `y`: 192 channels at 1/16 of the width and height.
