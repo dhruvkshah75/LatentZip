@@ -1,25 +1,77 @@
-# LatentZip
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+  <img src="docs/images/logo-light.png" alt="LatentZip" width="240">
+</picture>
+
+**A neural image codec written from scratch in PyTorch and C++.**<br>
+53% fewer bits than JPEG and 28% fewer than WebP for the same PSNR, measured on real files.
 
 [![CI](https://github.com/dhruvkshah75/LatentZip/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvkshah75/LatentZip/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3340ff)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3340ff)](LICENSE)
 
-LatentZip is a neural image codec built from scratch in PyTorch and C++. Instead of hand-designed rules like JPEG's, it learns how to compress photos from data. On the Kodak benchmark it needs **47–60% fewer bits than JPEG** and **20–35% fewer than WebP** for the same PSNR.
+[Website and wiki](https://dhruvkshah75.github.io/LatentZip/) &nbsp;|&nbsp; [Live gallery](https://dhruvkshah75.github.io/LatentZip/demo/) &nbsp;|&nbsp; [Quick start](#quick-start) &nbsp;|&nbsp; [Results](#results)
 
-> **Status:** the models are trained and the C++ range coder is tested on its own. The two are not connected yet, so there is no compressed file format, and the sizes below are estimated from the model's probabilities. See the [roadmap](#roadmap).
+</div>
+
+![The demo page: the same photo at the same file size, 9.1 KB as LatentZip on the left and 9.0 KB as JPEG on the right. The JPEG shows large blocks and has lost most of its colour.](docs/images/demo-compare.png)
+
+Instead of hand-designed rules like JPEG's, LatentZip learned how to compress from photos. One network turns an image into a small grid of numbers, a second one predicts those numbers, and a C++ range coder packs what is left into a `.lz` file.
+
+## Quick start
+
+Needs Python 3.10 or newer and a C++17 compiler such as `g++`. A GPU is optional.
+
+```bash
+git clone https://github.com/dhruvkshah75/LatentZip.git
+cd LatentZip
+python -m venv .venv && source .venv/bin/activate
+pip install -e .
+```
+
+```bash
+latentzip compress photo.png -q 3 -o photo.lz      # quality 1 (smallest) to 4 (best)
+latentzip decompress photo.lz -o decoded.png
+latentzip eval photo.png -q 3                      # size, PSNR, MS-SSIM and time
+```
+
+The weights (28 MB per quality level) are downloaded from the [release](https://github.com/dhruvkshah75/LatentZip/releases) on first use.
+
+In Python:
+
+```python
+from latentzip.codec import Codec, compress, decompress, load_image, tensor_to_image
+
+codec = Codec.load(3, device="cuda")                # or "cpu"
+data = compress(load_image("photo.png"), codec)     # the bytes of a .lz file
+tensor_to_image(decompress(data, {3: codec})).save("decoded.png")
+```
 
 ## Results
 
-![PSNR against bits per pixel on Kodak: LatentZip is above WebP and JPEG at all four quality levels](docs/images/rd-kodak.png)
+Mean over the 24 Kodak images, from real `.lz` files. Each quality level is a separate model, trained with its own λ.
 
-Mean over the 24 Kodak images. Each quality level is a separate model, trained with its own λ.
-
-| Quality | λ | bpp | PSNR | MS-SSIM | Bits saved vs JPEG | Bits saved vs WebP |
+| Quality | λ | bpp (real file) | bpp (model's estimate) | Gap | PSNR | MS-SSIM |
 |---|---|---|---|---|---|---|
-| 1 | 0.0035 | 0.255 | 30.28 dB | 0.952 | 60% | 35% |
-| 2 | 0.0067 | 0.377 | 31.67 dB | 0.967 | 54% | 30% |
-| 3 | 0.013 | 0.544 | 33.45 dB | 0.978 | 52% | 27% |
-| 4 | 0.025 | 0.756 | 34.79 dB | 0.985 | 47% | 20% |
+| 1 | 0.0035 | 0.256 | 0.255 | +0.32% | 30.28 dB | 0.9520 |
+| 2 | 0.0067 | 0.379 | 0.377 | +0.39% | 31.68 dB | 0.9672 |
+| 3 | 0.013 | 0.546 | 0.544 | +0.38% | 33.45 dB | 0.9782 |
+| 4 | 0.025 | 0.760 | 0.756 | +0.53% | 34.79 dB | 0.9852 |
 
-Bits saved compares bpp at equal PSNR, read off the average JPEG and WebP curves. Both were encoded with Pillow's default settings.
+BD-rate, the average difference in file size at equal quality:
+
+| LatentZip against | at equal PSNR | at equal MS-SSIM |
+|---|---|---|
+| JPEG | **−53.0%** | **−45.4%** |
+| WebP | **−28.3%** | **−32.2%** |
+
+JPEG and WebP are encoded with Pillow's default settings.
+
+| | |
+|---|---|
+| ![PSNR against bits per pixel: LatentZip is above WebP, and WebP is above JPEG](docs/images/rd-psnr.png) | ![MS-SSIM against bits per pixel: the same order](docs/images/rd-ms-ssim.png) |
 
 ## How it works
 
@@ -28,8 +80,6 @@ Bits saved compares bpp at equal PSNR, read off the average JPEG and WebP curves
   <img src="docs/images/architecture-light.png" alt="The encoder turns the image into latent y, the range coder stores it, and the decoder rebuilds the image. A second, smaller network turns y into a hint z and predicts the mean and spread of every value of y for the range coder.">
 </picture>
 
-The pictures are real outputs of the quality 3 model, each showing one channel.
-
 1. The **encoder** turns the image into a latent `y`: 192 channels at 1/16 of the width and height.
 2. The **hyperprior** sends a short hint `z` that predicts a mean and a spread for every value of `y`. Values that are easy to predict cost almost no bits.
 3. A **range coder** turns the rounded values into bytes, using those predictions as probabilities.
@@ -37,42 +87,59 @@ The pictures are real outputs of the quality 3 model, each showing one channel.
 
 All the networks are trained together on `bpp + λ · 255² · MSE`, so λ sets the balance between file size and quality. The design is the mean-scale hyperprior of [Minnen et al. (2018)](https://arxiv.org/abs/1809.02736) without the autoregressive context model, and has 7.0 M parameters.
 
-## Getting started
+![A photo of two parrots, one latent channel, its predicted spread, and the bits spent on each block: the birds' faces cost the most, the blurred background almost nothing](docs/images/inside-kodim23.png)
 
-Needs Python 3.10 or newer. A GPU is optional.
+The [wiki](https://dhruvkshah75.github.io/LatentZip/how-it-works/) explains every part, from the [range coder](https://dhruvkshah75.github.io/LatentZip/range-coder/) to the [file format](https://dhruvkshah75.github.io/LatentZip/file-format/).
+
+## Engineering notes
+
+**Real against estimated size.** Papers often report the size a model predicts, without writing a file. Here both are measured, and real files are 0.32% to 0.53% larger. The difference comes from rounding probabilities to 16-bit integer tables, rounding each predicted spread up to one of 64 tables, and a 26-byte header.
+
+**Determinism.** The decoder repeats the encoder's prediction. If one predicted spread differs in its last digit and lands in another table, the rest of the file decodes to noise. So the prediction network always runs on the CPU in float64. float32 was not enough: with different CPU kernels, only 9 of 96 files survived. With float64, all 96 (24 images × 4 qualities) decode bit for bit identically on the same CPU, from GPU to CPU, and with the different kernels. All of this was tested on one laptop, so other machines are very likely but not proven. [More](https://dhruvkshah75.github.io/LatentZip/determinism/)
+
+**Speed.** One 768×512 image at quality 3, mean of 10 runs over the 24 images:
+
+| Device | Encode | networks | range coder | Decode | networks | range coder |
+|---|---|---|---|---|---|---|
+| Intel Core i7-12650H (10 threads) | **363 ms** | 360 ms | 2.9 ms | **559 ms** | 554 ms | 5.1 ms |
+| NVIDIA RTX 3050 A Laptop GPU | **61 ms** | 58 ms | 2.6 ms | **64 ms** | 59 ms | 4.3 ms |
+
+**Limits.** It is made for photos: on screenshots and diagrams, WebP or PNG do better. A file opens only with the weights that wrote it. [All limits](https://dhruvkshah75.github.io/LatentZip/limits/)
+
+## Web demo
+
+Compare LatentZip with JPEG and WebP at the same file size, zoom in to single pixels, and follow a photo through the codec step by step.
 
 ```bash
-git clone https://github.com/dhruvkshah75/LatentZip.git
-cd LatentZip
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
+pip install -e ".[demo]"
+python demo/server.py            # then open http://localhost:7860
 ```
 
-The range coder test also needs `g++`, and is skipped without it.
+Or in Docker, on the CPU:
 
-### Compress an image
+```bash
+docker build -t latentzip . && docker run --rm -p 7860:7860 latentzip
+```
 
-Pretrained weights are not published yet. Until they are, [train a model](#training) and save its checkpoint as `checkpoints/hyperprior_q3_lambda0.013.pt`.
+`python demo/build_gallery.py` writes a version that needs no server. The [demo page of the wiki](https://dhruvkshah75.github.io/LatentZip/web-demo/) covers hosting it on Hugging Face Spaces.
 
-The quickest way to see a result is [`notebooks/try_hyperprior.ipynb`](notebooks/try_hyperprior.ipynb), which shows the original and decoded images side by side with their size and quality. In Python:
+| | |
+|---|---|
+| ![The walkthrough at the bit cost step](docs/images/demo-inside.png) | <img src="docs/images/demo-phone.png" alt="The demo on a phone" width="260"> |
 
-```python
-import torch
-from latentzip.codec import load_image, tensor_to_image
-from latentzip.models import MeanScaleHyperprior
+## Reproduce the numbers
 
-model = MeanScaleHyperprior().eval()
-checkpoint = torch.load("checkpoints/hyperprior_q3_lambda0.013.pt", map_location="cpu", weights_only=True)
-model.load_state_dict(checkpoint["model"])
+Download the 24 [Kodak images](https://r0k.us/graphics/kodak/):
 
-x = load_image("photo.png")
-with torch.no_grad():
-    out = model(x)
+```bash
+mkdir -p data/kodak
+for i in $(seq -w 1 24); do curl -fo data/kodak/kodim$i.png https://r0k.us/graphics/kodak/kodak/kodim$i.png; done
+```
 
-bits = sum(-torch.log2(p).sum() for p in out["likelihoods"].values())
-print(f"{bits / (x.shape[2] * x.shape[3]):.3f} bits per pixel (estimated)")
-tensor_to_image(out["x_hat"]).save("decoded.png")
+```bash
+python scripts/evaluate.py --all           # every table and figure above, from real files
+python scripts/check_determinism.py        # needs a CUDA GPU for the cross-device check
+python scripts/benchmark_speed.py          # takes a few minutes
 ```
 
 ## Training
@@ -84,45 +151,31 @@ python scripts/make_crops.py data/DIV2K_train_HR data/crops
 python scripts/train.py --model hyperprior --crops data/crops --lmbda 0.025 --steps 200000 --out runs/q4
 ```
 
-This takes about 8.5 hours on one NVIDIA T4. `--resume runs/q4/last.pt` continues an interrupted run. To train another quality level faster, start from a finished model:
-
-```bash
-python scripts/train.py --model hyperprior --crops data/crops --lmbda 0.013 --steps 140000 --init runs/q4/last.pt --out runs/q3
-```
-
-Qualities 4 and 2 were trained from scratch. Qualities 3 and 1 were fine-tuned from them.
-
-## Evaluation
-
-Put the 24 [Kodak images](https://r0k.us/graphics/kodak/) in `data/kodak/`, then:
-
-```bash
-python scripts/baselines.py                   # JPEG and WebP curves
-python scripts/evaluate.py runs/q3/last.pt    # bpp, PSNR and MS-SSIM, compared with JPEG
-```
+This takes about 8.5 hours on one NVIDIA T4. The [training page](https://dhruvkshah75.github.io/LatentZip/training/) covers resuming, fine-tuning another quality level and exporting the weights.
 
 ## Project layout
 
 | Path | Contents |
 |---|---|
-| `latentzip/` | Models, entropy models, loss and metrics |
-| `coder/` | C++ range coder and its test |
-| `scripts/` | Data preparation, training and evaluation |
-| `notebooks/` | Try a trained model on your own image |
-| `tests/` | Test suite |
-| `docs/` | Design notes and development logs |
-
-For a longer explanation, read [how the network works](docs/how-the-network-works.md). The development logs ([week 1](docs/week1-log.md), [week 2](docs/week2-log.md)) record every experiment.
+| `latentzip/` | Models, entropy models, the `.lz` codec and the command-line tool |
+| `coder/` | C++ range coder, its Python bindings and its test |
+| `scripts/` | Data preparation, training, evaluation, benchmarks and weight export |
+| `demo/` | Web demo: server, static gallery and page source |
+| `wiki/` | Source of the website |
+| `notebooks/` | Try the codec on your own image |
+| `tests/` | Test suite, run with `pip install -e ".[dev]"` and `pytest` |
+| `docs/` | Design notes and development logs: [week 1](docs/week1-log.md), [week 2](docs/week2-log.md), [week 3](docs/week3-log.md) |
 
 ## Roadmap
 
 - [x] Mean-scale hyperprior trained at four quality levels
-- [x] C++ range coder with per-value probability tables
-- [ ] Python bindings for the range coder
-- [ ] `.lz` file format, with real file sizes in the results
-- [ ] Command-line tool and pretrained weights
-- [ ] Check that files decode identically on CPU and GPU
-- [ ] Demo app and speed benchmarks
+- [x] C++ range coder with Python bindings
+- [x] `.lz` file format, with real file sizes in the results
+- [x] Command-line tool and exported weights
+- [x] Files decode identically on CPU and GPU
+- [x] Web demo, speed benchmark and wiki
+- [ ] A fifth quality level (λ = 0.0483)
+- [ ] Integer prediction network, for guaranteed decoding on every machine
 
 ## References
 
