@@ -23,15 +23,15 @@ Bits saved compares bpp at equal PSNR, read off the average JPEG and WebP curves
 
 ## How it works
 
-```text
-image ─► encoder ─► y ─┬──────────────────────────────────────► round ─► decoder ─► decoded image
-                       │                                          ▲
-                       └─► hyper-encoder ─► z ─► hyper-decoder ───┘
-                                                 (mean and scale of each value)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.png">
+  <img src="docs/images/architecture-light.png" alt="The encoder turns the image into latent y, the range coder stores it, and the decoder rebuilds the image. A second, smaller network turns y into a hint z and predicts the mean and spread of every value of y for the range coder.">
+</picture>
+
+The pictures are real outputs of the quality 3 model, each showing one channel.
 
 1. The **encoder** turns the image into a latent `y`: 192 channels at 1/16 of the width and height.
-2. The **hyperprior** sends a short hint `z` that predicts a mean and a scale for every value of `y`. Values that are easy to predict cost almost no bits.
+2. The **hyperprior** sends a short hint `z` that predicts a mean and a spread for every value of `y`. Values that are easy to predict cost almost no bits.
 3. A **range coder** turns the rounded values into bytes, using those predictions as probabilities.
 4. The **decoder** rebuilds the image from `y`.
 
