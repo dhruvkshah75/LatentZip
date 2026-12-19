@@ -2,3 +2,4 @@
 # Files stay in the repo and browsable; Linguist just doesn't count them.
 *.html linguist-detectable=false
 *.htm  linguist-detectable=false
+demo/** -linguist-documentation
