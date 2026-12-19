@@ -1,17 +1,21 @@
-/* LatentZip. Colours from the logo: slate paper folds, and red, green and blue for the three colour channels.
-   Anybody, a wide and square display face, for headings; Archivo for reading. The comparison sits on film. */
+/* LatentZip. Photos are judged against neutral grey, so the page is neutral grey: a graphite viewing room in the dark
+   theme and a grey light table in the light one. Colour comes only from the photos and the logo's red, green and blue.
+   Anybody, a wide and square display face that can also squeeze, for headings; Archivo for reading. */
+@property --w { syntax: "<number>"; inherits: true; initial-value: 110; } /* the width of the display face, 50 to 150 */
 :root {
   color-scheme: light;
-  --page: #f3f5f8;
-  --surface: #ffffff;
-  --ink: #121a2b;
-  --muted: #4f5d76;
-  --line: #d6dde7;
-  --accent: #0a6fb0;
+  --page: #efefed;
+  --page-deep: #e5e5e2;
+  --glow: rgb(255 255 255 / 0.7);
+  --surface: #f8f8f7;
+  --ink: #17181a;
+  --muted: #5b5d62;
+  --line: #d1d1cd;
+  --accent: #0a74b4;
   --on-accent: #ffffff;
-  --wash: #e1edf7;
+  --wash: #dfe7ee;
   --alert: #a3262a;
-  --alert-wash: #fdecec;
+  --alert-wash: #f6e3e3;
   --latentzip: #0a86c8;
   --webp: #0f9a6c;
   --jpeg: #e03a4d;
@@ -19,30 +23,34 @@
   --z1: #1f2a40;
   --z2: #46546f;
   --z3: #8b9ab3;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .055 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   /* film stays film-coloured in both themes */
-  --film: #15171c;
-  --film-raise: #1e2128;
-  --film-line: #2e333d;
-  --film-text: #e9ecf1;
-  --film-muted: #a0a8b6;
+  --film: #101113;
+  --film-raise: #1b1c1f;
+  --film-line: #2c2e32;
+  --film-text: #ededea;
+  --film-muted: #a2a4a9;
   --film-ink: #f2b04a;
   --display: "Anybody Variable", "Archivo Variable", system-ui, sans-serif;
   --text: "Archivo Variable", system-ui, sans-serif;
   --space: clamp(18px, 4vw, 48px);
   --measure: 1240px;
+  --seam: 96px;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0e1526;
-  --surface: #151e33;
-  --ink: #edf1f7;
-  --muted: #9aa8bf;
-  --line: #26314a;
-  --accent: #5cc6f7;
-  --on-accent: #06263a;
-  --wash: #17304a;
+  --page: #18191b;
+  --page-deep: #131416;
+  --glow: rgb(255 255 255 / 0.045);
+  --surface: #202124;
+  --ink: #ededea;
+  --muted: #9fa1a6;
+  --line: #2f3135;
+  --accent: #39bbf4;
+  --on-accent: #04202f;
+  --wash: #1d2a33;
   --alert: #ffb0b0;
-  --alert-wash: #43242a;
+  --alert-wash: #3d2426;
   --latentzip: #39bbf4;
   --webp: #38d297;
   --jpeg: #fe5c6c;
@@ -50,6 +58,7 @@
   --z1: #f6f9fa;
   --z2: #cad4e0;
   --z3: #67758d;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .07 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -57,15 +66,15 @@
 html { scroll-behavior: smooth; scroll-padding-top: 72px; }
 body {
   margin: 0;
-  background: var(--page);
+  background: var(--grain) 0 0 / 180px, var(--page);
   color: var(--ink);
   font: 400 1.0625rem/1.6 var(--text);
   -webkit-font-smoothing: antialiased;
 }
 h1, h2, h3, p, dl, dd, ol, ul, figure, fieldset, pre { margin: 0; padding: 0; }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; }
-h1 { font-size: clamp(2.3rem, 1rem + 3.4vw, 4.1rem); font-weight: 820; font-stretch: 112%; line-height: 0.98; letter-spacing: -0.025em; }
-h2 { font-size: clamp(1.9rem, 1.3rem + 2vw, 3rem); font-weight: 780; font-stretch: 110%; line-height: 1.02; letter-spacing: -0.02em; }
+h1 { --w: 112; font-size: clamp(2.3rem, 1rem + 3.4vw, 4.1rem); font-weight: 820; font-stretch: calc(var(--w) * 1%); line-height: 0.98; letter-spacing: -0.025em; }
+h2 { --w: 110; font-size: clamp(1.9rem, 1.3rem + 2vw, 3rem); font-weight: 780; font-stretch: calc(var(--w) * 1%); line-height: 1.02; letter-spacing: -0.02em; }
 h3 { font-size: 1.375rem; font-weight: 720; font-stretch: 106%; line-height: 1.2; }
 a { color: var(--accent); text-underline-offset: 0.2em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -76,7 +85,10 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
 
 main > section:not(.hero, .darkroom), .wrap, footer { max-width: var(--measure); margin-inline: auto; padding-inline: var(--space); }
 main > section + section { margin-top: clamp(80px, 11vw, 150px); }
-main > .hero + section { margin-top: clamp(40px, 6vw, 72px); }
+main > .hero + section { margin-top: clamp(100px, 10vw, 140px); }
+main > .darkroom + section { margin-top: clamp(120px, 13vw, 180px); }
+/* Headings arrive squeezed and widen to their size, word by word: compressed, then decompressed (motion.ts). */
+.word { display: inline-block; }
 .section-head { display: grid; gap: 12px; margin-bottom: clamp(24px, 3vw, 36px); }
 .section-head.row { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px 24px; }
 .lead { max-width: 64ch; color: var(--muted); font-size: 1.125rem; }
@@ -100,7 +112,11 @@ nav a:hover { background-size: 100% 2px; }
 :root[data-theme="dark"] .theme svg { rotate: 180deg; }
 
 /* The opening: the scene from the logo, then the claim */
-.hero { position: relative; }
+.hero { position: relative; isolation: isolate; }
+.hero::before {
+  content: ""; position: absolute; inset: -90px 0 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(46% 52% at 50% 30%, var(--glow), transparent 72%);
+}
 .scene { position: relative; height: clamp(230px, 36vw, 470px); max-width: 1480px; margin-inline: auto; }
 .scene canvas { display: block; width: 100%; height: 100%; }
 .hero-fallback { display: none; }
@@ -156,18 +172,25 @@ html:not(.live) .live-only { display: none; }
   --jpeg: #fe5c6c;
   --alert: #ffb0b0;
   --alert-wash: #43242a;
+  position: relative;
   background: var(--film);
   color: var(--ink);
   padding-block: clamp(52px, 7vw, 96px);
   color-scheme: dark;
 }
+/* The edges of the film band dissolve into the page in 16-pixel blocks, like a photo being decoded (seams.ts) */
+.seam { position: absolute; left: 0; width: 100%; height: var(--seam); pointer-events: none; }
+.seam.top { bottom: 100%; }
+.seam.bottom { top: 100%; }
+.seam { image-rendering: pixelated; }
 
 /* The Kodak suite is 24 photos, as many as a roll of film: pick one from the strip */
 .reel { margin-bottom: 26px; }
 .film {
   --hole: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Crect x='4' y='0' width='8' height='6' rx='1.5' fill='%23fff' fill-opacity='.16'/%3E%3C/svg%3E");
   display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; user-select: none;
-  padding: 20px 14px 18px; border-radius: 6px; background: var(--hole) 0 6px / 16px 8px repeat-x, var(--hole) 0 calc(100% - 4px) / 16px 8px repeat-x, #0c0d10;
+  padding: 20px 14px 18px; border-radius: 6px; background: var(--hole) calc(var(--feed, 0) * 1px) 6px / 16px 8px repeat-x,
+    var(--hole) calc(var(--feed, 0) * 1px) calc(100% - 4px) / 16px 8px repeat-x, #0b0b0d;
   cursor: grab;
 }
 .film::-webkit-scrollbar { display: none; }
@@ -230,6 +253,7 @@ html:not(.live) .live-only { display: none; }
 .stage {
   position: relative; overflow: hidden; height: min(72vh, 760px, 100vw * 0.68); min-height: 220px; background: #0a0b0d;
   border-radius: 8px; user-select: none; touch-action: pan-y; cursor: ew-resize;
+  clip-path: inset(0 calc((1 - var(--open, 1)) * 50%) round 8px); /* opens from the divider like a shutter */
 }
 .stage.zoomed { cursor: grab; touch-action: none; }
 .stage.zoomed.dragging { cursor: grabbing; }
@@ -282,7 +306,7 @@ html:not(.live) .live-only { display: none; }
 .rail::-webkit-scrollbar { display: none; }
 .rail li { position: relative; flex: 1 0 auto; display: flex; align-items: center; min-width: 0; }
 .rail li:last-child { flex-grow: 0; }
-.rail .line { position: relative; flex: 1; height: 2px; min-width: 18px; margin-inline: 10px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.rail .line { position: relative; flex: 1; height: 2px; transform-origin: 0 50%; min-width: 18px; margin-inline: 10px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .rail li:last-child .line { display: none; }
 .rail .fill { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
 .rail button {
@@ -370,6 +394,11 @@ details .scroll { margin-top: 10px; max-height: 340px; overflow-y: auto; }
 .command { position: relative; display: grid; gap: 10px; padding: 18px 20px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .command .what { color: var(--muted); font-size: 0.93rem; }
 .command pre { overflow-x: auto; color: var(--ink); }
+.command code.typing::after {
+  content: ""; display: inline-block; width: 0.55em; height: 1.15em; margin-left: 1px; vertical-align: text-bottom;
+  background: var(--accent); animation: caret 0.9s steps(1) infinite;
+}
+@keyframes caret { 50% { opacity: 0; } }
 .copy {
   position: absolute; top: 12px; right: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--page);
   color: var(--ink); font: 540 0.85rem/1.3 var(--text); cursor: pointer;
@@ -411,6 +440,7 @@ footer .links { display: flex; gap: 18px; }
   .scene { height: 200px; }
   #hero-in .detail, #hero-out .detail { display: none; }
   .hero-copy { margin-top: 72px; }
+  :root { --seam: 48px; }
   .tag { font-size: 0.82rem; padding: 4px 10px; bottom: 10px; }
   .tag.left { left: 10px; }
   .tag.right { right: 10px; }

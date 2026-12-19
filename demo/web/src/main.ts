@@ -6,6 +6,7 @@ import { animate } from "animejs";
 import { markPhoto, setCurves } from "./chart";
 import { buildFilm, selectFrame } from "./film";
 import { setHeroPhoto } from "./hero";
+import { buildSections } from "./sections";
 import { explain, repaint } from "./inside";
 import { still } from "./motion";
 import type { Info, RateDistortion, Result, Rival, Stats } from "./types";
@@ -225,7 +226,8 @@ function buildChrome() {
   onScroll();
   for (const button of document.querySelectorAll<HTMLButtonElement>(".copy")) {
     button.addEventListener("click", async () => {
-      const code = button.closest(".command")!.querySelector("code")!.textContent ?? "";
+      const shown = button.closest(".command")!.querySelector("code")!;
+      const code = shown.dataset.text ?? shown.textContent ?? "";
       await navigator.clipboard.writeText(code).catch(() => null);
       button.textContent = "Copied";
       setTimeout(() => (button.textContent = "Copy"), 1600);
@@ -235,6 +237,7 @@ function buildChrome() {
 
 async function start() {
   buildChrome();
+  buildSections();
   buildTheme();
   try {
     const [i, rd] = await Promise.all([getJson<Info>("info.json"), getJson<RateDistortion>("rd.json")]);

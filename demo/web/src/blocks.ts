@@ -126,7 +126,28 @@ export async function setResult(r: Result) {
   const resized = !grid || grid.cols !== cols || grid.rows !== rows;
   grid = { cols, rows, cells: cols * rows, maps, result: r };
   if (resized) build();
+  if (entering === "waiting") return enter();
   go(view, !resized);
+}
+
+let entering: "no" | "waiting" | "done" = "no";
+/** The scene's entrance, the first time it comes into view: the tiles fly in from deep behind the screen and land
+ *  in place, corner first. Waits for the first photo if there is none yet. */
+export function enter() {
+  if (entering === "done" || still()) return;
+  if (!grid || !mesh) {
+    entering = "waiting";
+    return;
+  }
+  entering = "done";
+  for (let i = 0; i < now.length / F; i++) {
+    const s = i * F;
+    now[s + BASE] -= 5 + Math.random() * 9;
+    now[s + SX] *= 0.35;
+    now[s + SY] *= 0.35;
+  }
+  write();
+  go(view, true);
 }
 
 /** Move the blocks to a step. */

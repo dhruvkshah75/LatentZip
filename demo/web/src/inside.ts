@@ -191,6 +191,7 @@ blocks.onHover((cell) => {
   readout.classList.toggle("on", cell !== null);
 });
 
+const STEP_TIME = 2600; // the blocks take 1.5 to 1.9 s to move, then stay a moment
 const play = $("play");
 const playLabel = play.querySelector(".label")!;
 function stop() {
@@ -205,11 +206,11 @@ function stop() {
 function advance() {
   if (current >= STEPS.length - 1) return stop();
   const line = fills[current];
-  filling = animate(line, { "--p": [0, 1], duration: still() ? 0 : 5000, ease: "linear" });
+  filling = animate(line, { "--p": [0, 1], duration: still() ? 0 : STEP_TIME, ease: "linear" });
   timer = window.setTimeout(() => {
     go(current + 1);
     advance();
-  }, 5000);
+  }, STEP_TIME);
 }
 play.addEventListener("click", () => {
   if (timer) return stop();
