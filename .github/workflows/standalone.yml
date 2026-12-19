@@ -1,0 +1,67 @@
+# Builds the one-file program (standalone/build.py) for each system, then checks that every system can decode the
+# others' .lz files. Run by hand: Actions > Standalone > Run workflow. The programs are the run's artifacts.
+name: Standalone
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # not "pip install -e .": the program needs only the models and the weights from the package
+      - run: pip install torch onnx numpy --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python standalone/build.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+      - name: Compress a test image
+        shell: bash
+        run: dist/latentzip-* compress docs/images/demo-compare.png -o ${{ matrix.os }}.lz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program-${{ matrix.os }}
+          path: dist/latentzip-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: file-${{ matrix.os }}
+          path: ${{ matrix.os }}.lz
+
+  cross-decode:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pillow numpy
+      - uses: actions/download-artifact@v4
+        with:
+          name: program-${{ matrix.os }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: file-*
+          path: files
+          merge-multiple: true
+      # a decoder that disagrees with the encoder does not fail, it makes noise: so compare with the original
+      - name: Decode every system's file
+        shell: bash
+        run: |
+          chmod +x dist/latentzip-*
+          for f in files/*.lz; do
+            dist/latentzip-* decompress "$f" -o "${f%.lz}.png"
+            python -c "import sys, numpy as np; from PIL import Image; a, b = (np.array(Image.open(p).convert('RGB'), float) for p in sys.argv[1:]); d = np.abs(a - b).mean(); print(sys.argv[2], d); sys.exit(d > 10)" docs/images/demo-compare.png "${f%.lz}.png"
+          done
