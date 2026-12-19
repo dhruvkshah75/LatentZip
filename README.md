@@ -24,6 +24,37 @@ Instead of hand-designed rules like JPEG's, LatentZip learned how to compress fr
 
 ## Quick start
 
+### Download the program (no Python)
+
+One file with everything in it, 140 to 170 MB. It works offline and runs on the CPU. Get the one for your system from the [latest release](https://github.com/dhruvkshah75/LatentZip/releases/latest):
+
+| System | File |
+|---|---|
+| Linux, x86-64 | `latentzip-linux-x64` |
+| Linux, ARM64 | `latentzip-linux-arm64` |
+| macOS, Apple Silicon | `latentzip-macos-arm64` |
+| Windows, 64-bit | `latentzip-windows-x64.exe` |
+
+On Linux and macOS, run these in the folder you saved it to (use your file's name):
+
+```bash
+chmod +x latentzip-linux-x64
+./latentzip-linux-x64 photo.png                          # writes photo.lz
+./latentzip-linux-x64 photo.lz                           # turns it back into a PNG
+./latentzip-linux-x64 compress photo.png -q 4 -o best.lz # quality 1 (smallest) to 4 (best)
+```
+
+On Windows you can also drag a photo or a `.lz` file onto the `.exe`. Without `-o`, no file is overwritten.
+
+- **Photos:** PNG, JPEG and BMP.
+- **Memory:** large photos need a lot. A 3-megapixel photo takes about 1.4 GB, a 12-megapixel one about 5.5 GB and half a minute on a laptop CPU.
+- **Needs:** on Linux, glibc 2.34 or newer (Ubuntu 22.04, Debian 12). On macOS, version 15 or newer. On Windows, the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most PCs already have.
+- **Warnings:** the programs are not signed. On Windows choose *More info > Run anyway*; on macOS allow it under *System Settings > Privacy & Security*.
+
+It reads and writes the same `.lz` files as the Python package below, which is the one to use for an NVIDIA GPU. To build the program yourself, install the package, CMake and a C++ compiler, then run `pip install onnx && python standalone/build.py`.
+
+### Install the Python package
+
 Needs Python 3.10 or newer and a C++17 compiler such as `g++`. A GPU is optional.
 
 ```bash
@@ -161,6 +192,7 @@ This takes about 8.5 hours on one NVIDIA T4. The [training page](https://latentz
 | `coder/` | C++ range coder, its Python bindings and its test |
 | `scripts/` | Data preparation, training, evaluation, benchmarks and weight export |
 | `demo/` | Web demo: server, static gallery and page source |
+| `standalone/` | The one-file program: C++ source and build script |
 | `wiki/` | Source of the website |
 | `notebooks/` | Try the codec on your own image |
 | `tests/` | Test suite, run with `pip install -e ".[dev]"` and `pytest` |
