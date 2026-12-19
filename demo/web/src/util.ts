@@ -1,3 +1,5 @@
+import { animate } from "animejs";
+
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Make an element. Text always goes in as text, never as HTML. */
@@ -22,7 +24,8 @@ export const milliseconds = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` 
 
 export const RIVAL_NAMES = { jpeg: "JPEG", webp: "WebP" } as const;
 
-/** A row of radio buttons drawn as one control. Keyboard support comes from the browser. */
+/** A row of radio buttons drawn as one control, with a marker that slides to the chosen one.
+ *  Keyboard support comes from the browser. */
 export function segmented(
   root: HTMLElement,
   name: string,
@@ -30,16 +33,39 @@ export function segmented(
   selected: string,
   onChange: (value: string) => void,
 ) {
-  const row = el("div", { class: "options" });
+  const thumb = el("span", { class: "thumb" });
+  thumb.setAttribute("aria-hidden", "true");
+  const row = el("div", { class: "options" }, thumb);
   for (const { value, label, title } of options) {
     const input = el("input", { type: "radio", name, value, checked: value === selected });
-    input.addEventListener("change", () => onChange(value));
+    input.addEventListener("change", () => {
+      slide(row);
+      onChange(value);
+    });
     row.append(el("label", { title: title ?? "" }, input, el("span", {}, label)));
   }
   root.append(row);
+  new ResizeObserver(() => slide(row, false)).observe(row);
+}
+
+/** Move a segmented control's marker to its chosen option. */
+function slide(row: HTMLElement, smooth = true) {
+  const thumb = row.querySelector<HTMLElement>(".thumb")!;
+  const chosen = row.querySelector("input:checked")?.parentElement;
+  thumb.hidden = !chosen;
+  if (!chosen) return;
+  const to = { x: chosen.offsetLeft, width: chosen.offsetWidth };
+  if (!smooth || !thumb.style.width || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    thumb.style.transform = `translateX(${to.x}px)`;
+    thumb.style.width = `${to.width}px`;
+    return;
+  }
+  animate(thumb, { translateX: to.x, width: to.width, duration: 420, ease: "outBack(1.3)" });
 }
 
 /** Select an option from code, without firing its change handler. */
 export function select(name: string, value: string) {
   for (const i of document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)) i.checked = i.value === value;
+  const row = document.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.closest<HTMLElement>(".options");
+  if (row) slide(row);
 }

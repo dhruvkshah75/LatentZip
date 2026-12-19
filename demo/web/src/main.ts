@@ -1,11 +1,17 @@
+import "@fontsource-variable/anybody/wdth.css";
 import "@fontsource-variable/archivo/wdth.css";
 import "./style.css";
 
+import { animate } from "animejs";
 import { markPhoto, setCurves } from "./chart";
+import { buildFilm, selectFrame } from "./film";
+import { setHeroPhoto } from "./hero";
 import { explain, repaint } from "./inside";
+import { still } from "./motion";
 import type { Info, RateDistortion, Result, Rival, Stats } from "./types";
 import { $, el, RIVAL_NAMES, segmented, select, size } from "./util";
 import { setZoom, show } from "./viewer";
+import { markSvg } from "./zmark";
 
 type Source = { kind: "kodak"; name: string } | { kind: "photo"; file: File } | { kind: "lz"; file: File };
 
@@ -15,6 +21,7 @@ let result: Result | null = null;
 let quality = 2; // at 1, JPEG often cannot go as small as LatentZip, so the sizes would not match
 let rival: Rival = "jpeg";
 let request = 0; // answers to older requests are dropped
+let shownKey = ""; // the photo on screen, so a new one is revealed and a new setting is not
 const answers = new Map<string, Result>(); // Kodak and the open photo, so going back is instant
 
 async function getJson<T>(url: string, options?: RequestInit): Promise<T> {
@@ -69,22 +76,40 @@ async function refresh(): Promise<boolean> {
   }
 }
 
+// The numbers beside the photo count from their old value to the new one, so a change is easy to follow.
+const shownValues = new Map<string, number>();
+function counting(key: string, value: number, format: (v: number) => string) {
+  const dd = el("dd", {}, format(value));
+  const before = shownValues.get(key);
+  shownValues.set(key, value);
+  if (before !== undefined && before !== value && !still()) {
+    const at = { v: before };
+    animate(at, { v: value, duration: 600, ease: "outCubic", onUpdate: () => (dd.textContent = format(at.v)), onComplete: () => (dd.textContent = format(value)) });
+  }
+  return dd;
+}
+
 async function render() {
   const r = result!;
-  await show(r, rival);
+  const key = source.kind === "kodak" ? source.name : source.kind === "photo" ? `photo ${source.file.name}` : `lz ${source.file.name}`;
+  await show(r, rival, key !== shownKey);
+  shownKey = key;
   const isLz = source.kind === "lz";
   for (const id of ["quality", "rival"]) ($(id) as HTMLFieldSetElement).disabled = isLz;
   if (isLz) select("quality", String(r.quality));
 
   const side = (name: string, s: Stats, about: string) => {
     const list = el("dl");
-    const add = (label: string, value: string) => list.append(el("div", {}, el("dt", {}, label), el("dd", {}, value)));
-    add("File size", `${s.bytes.toLocaleString("en")} bytes`);
-    add("Bits per pixel", s.bpp.toFixed(3));
-    if (s.psnr !== undefined) add("PSNR", s.psnr === null ? "exact copy" : `${s.psnr.toFixed(2)} dB`);
-    if (s.ms_ssim !== undefined) add("MS-SSIM", s.ms_ssim === null ? "photo too small" : s.ms_ssim.toFixed(4));
-    add("Smaller than PNG", `${(r.png_bytes / s.bytes).toFixed(0)} times`);
-    return el("div", { class: `side ${name.toLowerCase()}` }, el("h3", {}, name), el("p", {}, about), list);
+    const id = name.toLowerCase();
+    const add = (label: string, dd: HTMLElement) => list.append(el("div", {}, el("dt", {}, label), dd));
+    add("File size", counting(`${id} bytes`, s.bytes, (v) => `${Math.round(v).toLocaleString("en")} bytes`));
+    add("Bits per pixel", counting(`${id} bpp`, s.bpp, (v) => v.toFixed(3)));
+    if (s.psnr !== undefined)
+      add("PSNR", s.psnr === null ? el("dd", {}, "exact copy") : counting(`${id} psnr`, s.psnr, (v) => `${v.toFixed(2)} dB`));
+    if (s.ms_ssim !== undefined)
+      add("MS-SSIM", s.ms_ssim === null ? el("dd", {}, "photo too small") : counting(`${id} ms`, s.ms_ssim, (v) => v.toFixed(4)));
+    add("Smaller than PNG", counting(`${id} png`, r.png_bytes / s.bytes, (v) => `${v.toFixed(0)} times`));
+    return el("div", { class: `side ${id}` }, el("h3", {}, name), el("p", {}, about), list);
   };
   const sides = [side("LatentZip", r.stats.latentzip, `Quality ${r.quality} of 4`)];
   const other = r.stats[rival];
@@ -113,8 +138,8 @@ async function render() {
   download.href = r.lz;
   const name = source.kind === "kodak" ? source.name : source.file.name.replace(/\.[^.]*$/, "");
   download.download = `${name}_q${r.quality}.lz`;
-  explain(r);
   markPhoto(r);
+  await explain(r);
 }
 
 /** Open something new; if that fails, stay on what was on screen. */
@@ -126,7 +151,7 @@ async function open(next: Source) {
     quality = Number(document.querySelector<HTMLInputElement>('input[name="quality"]:checked')!.value);
   }
   if (!(await refresh()) && before) source = before;
-  select("film", source?.kind === "kodak" ? source.name : "");
+  selectFrame(source?.kind === "kodak" ? source.name : "");
 }
 
 function openFile(file: File | undefined) {
@@ -148,14 +173,7 @@ function buildControls() {
     value: String(z), label: z ? `${z}×` : "Fit", title: z ? `One photo pixel is ${z} × ${z} on screen` : "",
   })), "0", (v) => setZoom(Number(v)));
 
-  for (const [i, name] of info.images.entries()) {
-    const input = el("input", { type: "radio", name: "film", value: name });
-    input.addEventListener("change", () => open({ kind: "kodak", name }));
-    const frame = el("label", {}, input, el("img", { src: `kodak/${name}/thumb.jpg`, alt: `Kodak photo ${i + 1}` }),
-      el("span", {}, String(i + 1)));
-    $("film").append(frame);
-  }
-  $("film").hidden = !info.images.length;
+  buildFilm(info.images, (name) => open({ kind: "kodak", name }));
 
   const picker = $<HTMLInputElement>("file");
   picker.addEventListener("change", () => {
@@ -182,28 +200,52 @@ function buildDrop() {
 
 function buildTheme() {
   const button = $("theme");
-  const label = () => (button.textContent = document.documentElement.dataset.theme === "dark" ? "Light theme" : "Dark theme");
+  const label = () => {
+    const dark = document.documentElement.dataset.theme === "dark";
+    button.setAttribute("aria-label", dark ? "Switch to the light theme" : "Switch to the dark theme");
+    button.title = button.getAttribute("aria-label")!;
+  };
   button.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     localStorage.setItem("theme", next);
     label();
+    document.dispatchEvent(new Event("themechange"));
     repaint();
   });
   label();
 }
 
+function buildChrome() {
+  for (const slot of document.querySelectorAll(".z-slot")) slot.replaceWith(markSvg(slot.className.replace("z-slot", "").trim()));
+  // the bar gets a background once the page has scrolled under it
+  const bar = $("bar");
+  const onScroll = () => bar.classList.toggle("scrolled", scrollY > 8);
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".copy")) {
+    button.addEventListener("click", async () => {
+      const code = button.closest(".command")!.querySelector("code")!.textContent ?? "";
+      await navigator.clipboard.writeText(code).catch(() => null);
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = "Copy"), 1600);
+    });
+  }
+}
+
 async function start() {
+  buildChrome();
   buildTheme();
   try {
     const [i, rd] = await Promise.all([getJson<Info>("info.json"), getJson<RateDistortion>("rd.json")]);
     info = i;
     const fewer = (name: "JPEG" | "WebP") => `${Math.round(-rd.bd_rate[name].psnr)}% fewer bits than ${name}`;
-    $("headline").textContent = `For the same pixel accuracy it needs ${fewer("JPEG")} and ${fewer("WebP").replace(" bits", "")}, on average over 24 test photos. Drag the divider to compare files of the same size.`;
+    $("headline").textContent = `For the same pixel accuracy it needs ${fewer("JPEG")} and ${fewer("WebP").replace(" bits", "")}, on average over 24 test photos.`;
     setCurves(rd);
   } catch (e) {
     $("alert").textContent = (e as Error).message;
     $("alert").hidden = false;
+    setHeroPhoto(null, 0, 0, 0);
     return;
   }
   document.documentElement.classList.toggle("live", info.live);
@@ -212,15 +254,11 @@ async function start() {
   // parrots: fine feathers and flat background in one photo
   const first = info.images.includes("kodim23") ? "kodim23" : info.images[0];
   if (first) {
-    select("film", first);
-    open({ kind: "kodak", name: first });
-    const film = $("film");
-    const frame = film.querySelector<HTMLInputElement>("input:checked")!.parentElement!;
-    // the frames have no width until their thumbnails arrive
-    Promise.allSettled([...film.querySelectorAll("img")].map((img) => img.decode())).then(() => {
-      film.scrollLeft = frame.offsetLeft - (film.clientWidth - frame.clientWidth) / 2;
-    });
+    selectFrame(first);
+    await open({ kind: "kodak", name: first });
+    if (result) setHeroPhoto(`kodak/${first}/thumb.jpg`, result.width, result.height, result.file.bytes);
   } else {
+    setHeroPhoto(null, 0, 0, 0);
     $("note").textContent = "Open a photo to start.";
     $("note").hidden = false;
   }

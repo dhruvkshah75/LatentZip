@@ -1,5 +1,7 @@
 // PSNR against bits per pixel for the three codecs, with the photo on screen marked.
 
+import { animate, stagger, svg as svgTools } from "animejs";
+import { still, whenVisible } from "./motion";
 import type { RateDistortion, Result } from "./types";
 import { $, el } from "./util";
 
@@ -106,7 +108,28 @@ function draw() {
     halo.setAttribute("visibility", "hidden");
   });
   plot.replaceChildren(canvas, tip);
+  if (!drawn && seen) drawIn();
 }
+
+// The first time the chart comes into view, its lines draw themselves from the smallest files to the largest.
+let drawn = false;
+let seen = false;
+function drawIn() {
+  const canvas = plot.querySelector("svg");
+  if (!canvas || !data) return;
+  drawn = true;
+  if (still()) return;
+  const lines = [...canvas.querySelectorAll<SVGPathElement>(".line")].reverse(); // LatentZip first
+  animate(svgTools.createDrawable(lines), { draw: ["0 0", "0 1"], duration: 1400, delay: stagger(220), ease: "inOutQuad" });
+  const dots = [...canvas.querySelectorAll<SVGCircleElement>(".dot")];
+  dots.forEach((d) => d.style.setProperty("opacity", "0"));
+  animate(dots, { opacity: [0, 1], scale: [0.2, 1], duration: 500, delay: stagger(22, { start: 300 }), ease: "outBack(2)" });
+  for (const t of canvas.querySelectorAll(".name, .mark")) animate(t, { opacity: [0, 1], duration: 600, delay: 1500 });
+}
+whenVisible(root, (visible) => {
+  seen ||= visible;
+  if (visible && !drawn) drawIn();
+}, "-20% 0px");
 
 let lastWidth = 0;
 new ResizeObserver(() => {
