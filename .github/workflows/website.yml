@@ -1,25 +1,45 @@
-# Publishes the website: the wiki at /, the static demo at /demo/.
-# Started by hand (Actions > Website > Run workflow). Before the first run: publish the weights as release v0.1.0,
-# and set Settings > Pages > Source to "GitHub Actions".
+# Publishes the website on Vercel, at https://latentzip.vercel.app: the demo at /, the wiki at /wiki/.
+# Runs on every push to main that changes the site, and by hand (Actions > Website > Run workflow).
+#
+# Before the first run, add a Vercel access token as the repository secret VERCEL_TOKEN: make one at
+# https://vercel.com/account/settings/tokens (scope: dhruvkshah75's projects), then add it in this repository's
+# Settings > Secrets and variables > Actions. The weights must be released (v0.1.0) for the demo to build.
+#
+# The site is built here and not on Vercel, because the demo needs PyTorch, the weights and the Kodak photos to
+# compute its 96 files. vercel.json turns off Vercel's own builds from git for the same reason.
 name: Website
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [demo/**, wiki/**, docs/images/**, latentzip/**, mkdocs.yml, vercel.json, .github/workflows/website.yml]
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: website
+  cancel-in-progress: true
+env:
+  # the Vercel project "latentzip"; these name it, they are not secret
+  VERCEL_ORG_ID: team_20e7KMmCSBwEjI7YKmouwKBT
+  VERCEL_PROJECT_ID: prj_GdpxFFifpwrzJ74xCWqApOhi6cEi
 jobs:
   publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - name: The Vercel token is set
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add a Vercel access token as the repository secret VERCEL_TOKEN (see the top of website.yml)."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[docs]"
       - name: Download the Kodak photos
         run: |
@@ -27,10 +47,15 @@ jobs:
           for i in $(seq -w 1 24); do
             curl -sSf --retry 3 -o data/kodak/kodim$i.png https://r0k.us/graphics/kodak/kodak/kodim$i.png
           done
-      - run: mkdocs build --strict
-      - run: python demo/build_gallery.py --out site/demo
-      - uses: actions/upload-pages-artifact@v3
+      - name: The demo, with every photo at every quality
+        run: python demo/build_gallery.py --out public
+      - name: The wiki, next to it
+        run: mkdocs build --strict --site-dir public/wiki
+      - run: cp vercel.json public/
+      - uses: actions/setup-node@v4
         with:
-          path: site
-      - id: deploy
-        uses: actions/deploy-pages@v4
+          node-version: 24
+      - name: Deploy to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest deploy public --prod --yes --archive=tgz --token "$VERCEL_TOKEN"

@@ -42,10 +42,17 @@ The numbers in the README and in this wiki are copied from their output.
 pip install -e ".[docs]"
 mkdocs serve                              # live preview on http://localhost:8000
 mkdocs build --strict                     # writes site/
-python demo/build_gallery.py --out site/demo
 ```
 
-The *Website* workflow on GitHub does the same and publishes the result. It only runs when started by hand, and needs the weights to be released first.
+The website is on Vercel, at [latentzip.vercel.app](https://latentzip.vercel.app/): the demo at the top, this wiki under `/wiki/`. The *Website* workflow on GitHub builds both and deploys them, on every push to `main` that changes them, or when started by hand. By hand it is:
+
+```bash
+python demo/build_gallery.py --out public            # the demo, with its 96 files
+mkdocs build --strict --site-dir public/wiki         # the wiki under it
+cp vercel.json public/ && npx vercel deploy public --prod
+```
+
+The workflow needs a Vercel access token in the repository secret `VERCEL_TOKEN`, and the weights to be released first.
 
 The same pages fill the Wiki tab on GitHub. `scripts/sync_wiki.py` converts them; its first lines show the commands. Edit the files in `wiki/`, not the pages on GitHub, or the next update overwrites the change.
 

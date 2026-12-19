@@ -4,13 +4,13 @@ hide: [navigation, toc]
 ---
 
 <div class="intro" markdown>
-<p class="mark"><img class="on-light" src="images/logo-light.png" alt="LatentZip"><img class="on-dark" src="images/logo-dark.png" alt="LatentZip"></p>
+<p class="mark"><img class="on-light" src="images/mark-light.svg" alt="LatentZip"><img class="on-dark" src="images/mark-dark.svg" alt="LatentZip"></p>
 
 # The same photo quality in less than half the bits of JPEG
 
 LatentZip is an image codec that learned to compress. A neural network turns a photo into a small grid of numbers, a second one predicts those numbers, and a range coder written in C++ packs what is left into a real `.lz` file. On the 24 Kodak photos it needs **53% fewer bits than JPEG** and **28% fewer than WebP** for the same PSNR.
 
-<a class="md-button md-button--primary" href="demo/">Try the demo</a>
+<a class="md-button md-button--primary" href="https://latentzip.vercel.app/">Try the demo</a>
 [Install it](install.md){ .md-button }
 </div>
 

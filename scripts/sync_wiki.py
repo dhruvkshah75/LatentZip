@@ -17,7 +17,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 GITHUB = "https://github.com/dhruvkshah75/LatentZip"
 IMAGES = "https://raw.githubusercontent.com/dhruvkshah75/LatentZip/main/docs/images"
-SITE = "https://dhruvkshah75.github.io/LatentZip"
+SITE = "https://latentzip.vercel.app"  # the demo; the website's copy of these pages is at {SITE}/wiki/
 
 
 def page_names(nav: list) -> dict[str, str]:
@@ -41,7 +41,7 @@ def convert(text: str, pages: dict[str, str]) -> str:
     if intro:  # the home page's opening is laid out with HTML
         logo = picture("logo", "LatentZip", ' width="220"').strip()
         text = (f'<p align="center">{logo}</p>\n\n## {intro[1]}\n{intro[2]}\n'
-                f"**[Try the demo]({SITE}/demo/)** or **[install it](install.md)**.\n" + text[intro.end():])
+                f"**[Try the demo]({SITE}/)** or **[install it](install.md)**.\n" + text[intro.end():])
     else:
         text = re.sub(r"\A# .*\n+", "", text)  # GitHub shows the page name as the title
     text = re.sub(r"!\[[^\]]*\]\([^)]*#only-dark\)\n", "", text)
@@ -67,7 +67,7 @@ def sidebar(nav: list, pages: dict[str, str]) -> str:
             else:
                 lines.append(f"**{title}**\n")
                 lines += [f"- {link(t, p)}" for item in target for t, p in item.items()] + [""]
-    return "\n".join(lines) + f"\n[Website]({SITE}/) | [Demo]({SITE}/demo/)\n"
+    return "\n".join(lines) + f"\n[Demo]({SITE}/) | [Website]({SITE}/wiki/)\n"
 
 
 def main():

@@ -1,7 +1,7 @@
-# The project website: the pages in wiki/, built with `mkdocs build --strict` into site/.
-# demo/build_gallery.py --out site/demo puts the static demo next to them.
+# The wiki: the pages in wiki/, built with `mkdocs build --strict` into site/.
+# On the website it sits at /wiki/, under the demo: see .github/workflows/website.yml.
 site_name: LatentZip
-site_url: https://dhruvkshah75.github.io/LatentZip/
+site_url: https://latentzip.vercel.app/wiki/
 site_description: A neural image codec written from scratch in PyTorch and C++
 repo_url: https://github.com/dhruvkshah75/LatentZip
 repo_name: dhruvkshah75/LatentZip

@@ -1,6 +1,6 @@
 # One photo, step by step
 
-This page follows one photo through the codec with its real numbers: `kodim23`, the two parrots, 768 × 512 pixels, at quality 2. The [demo](https://dhruvkshah75.github.io/LatentZip/demo/) shows the same steps as pictures, for any of the 24 test photos.
+This page follows one photo through the codec with its real numbers: `kodim23`, the two parrots, 768 × 512 pixels, at quality 2. The [demo](https://latentzip.vercel.app/#inside) shows the same steps in 3-D, for any of the 24 test photos.
 
 ![The photo, one latent channel, its predicted spread, and the bits spent on each block (here at quality 3)](images/inside-kodim23.png)
 

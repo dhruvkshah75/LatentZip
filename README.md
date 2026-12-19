@@ -9,10 +9,10 @@
 53% fewer bits than JPEG and 28% fewer than WebP for the same PSNR, measured on real files.
 
 [![CI](https://github.com/dhruvkshah75/LatentZip/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvkshah75/LatentZip/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3340ff)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-3340ff)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-0a86c8)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0a86c8)](LICENSE)
 
-[Website and wiki](https://dhruvkshah75.github.io/LatentZip/) &nbsp;|&nbsp; [Live gallery](https://dhruvkshah75.github.io/LatentZip/demo/) &nbsp;|&nbsp; [Quick start](#quick-start) &nbsp;|&nbsp; [Results](#results)
+[Live demo](https://latentzip.vercel.app/) &nbsp;|&nbsp; [Wiki](https://latentzip.vercel.app/wiki/) &nbsp;|&nbsp; [Quick start](#quick-start) &nbsp;|&nbsp; [Results](#results)
 
 </div>
 
@@ -91,13 +91,13 @@ All the networks are trained together on `bpp + λ · 255² · MSE`, so λ sets 
 
 ![A photo of two parrots, one latent channel, its predicted spread, and the bits spent on each block: the birds' faces cost the most, the blurred background almost nothing](docs/images/inside-kodim23.png)
 
-The [wiki](https://dhruvkshah75.github.io/LatentZip/how-it-works/) explains every part, from the [range coder](https://dhruvkshah75.github.io/LatentZip/range-coder/) to the [file format](https://dhruvkshah75.github.io/LatentZip/file-format/).
+The [wiki](https://latentzip.vercel.app/wiki/how-it-works/) explains every part, from the [range coder](https://latentzip.vercel.app/wiki/range-coder/) to the [file format](https://latentzip.vercel.app/wiki/file-format/).
 
 ## Engineering notes
 
 **Real against estimated size.** Papers often report the size a model predicts, without writing a file. Here both are measured, and real files are 0.32% to 0.53% larger. The difference comes from rounding probabilities to 16-bit integer tables, rounding each predicted spread up to one of 64 tables, and a 26-byte header.
 
-**Determinism.** The decoder repeats the encoder's prediction. If one predicted spread differs in its last digit and lands in another table, the rest of the file decodes to noise. So the prediction network always runs on the CPU in float64. float32 was not enough: with different CPU kernels, only 9 of 96 files survived. With float64, all 96 (24 images × 4 qualities) decode bit for bit identically on the same CPU, from GPU to CPU, and with the different kernels. All 96 files written on a second machine, a server with an AMD processor, also decode correctly on the Intel laptop. [More](https://dhruvkshah75.github.io/LatentZip/determinism/)
+**Determinism.** The decoder repeats the encoder's prediction. If one predicted spread differs in its last digit and lands in another table, the rest of the file decodes to noise. So the prediction network always runs on the CPU in float64. float32 was not enough: with different CPU kernels, only 9 of 96 files survived. With float64, all 96 (24 images × 4 qualities) decode bit for bit identically on the same CPU, from GPU to CPU, and with the different kernels. All 96 files written on a second machine, a server with an AMD processor, also decode correctly on the Intel laptop. [More](https://latentzip.vercel.app/wiki/determinism/)
 
 **Speed.** One 768×512 image at quality 3, mean of 10 runs over the 24 images:
 
@@ -106,11 +106,13 @@ The [wiki](https://dhruvkshah75.github.io/LatentZip/how-it-works/) explains ever
 | Intel Core i7-12650H (10 threads) | **363 ms** | 360 ms | 2.9 ms | **559 ms** | 554 ms | 5.1 ms |
 | NVIDIA RTX 3050 A Laptop GPU | **61 ms** | 58 ms | 2.6 ms | **64 ms** | 59 ms | 4.3 ms |
 
-**Limits.** It is made for photos: on screenshots and diagrams, WebP or PNG do better. A file opens only with the weights that wrote it. [All limits](https://dhruvkshah75.github.io/LatentZip/limits/)
+**Limits.** It is made for photos: on screenshots and diagrams, WebP or PNG do better. A file opens only with the weights that wrote it. [All limits](https://latentzip.vercel.app/wiki/limits/)
 
 ## Web demo
 
-Compare LatentZip with JPEG and WebP at the same file size, zoom in to single pixels, and follow a photo through the codec step by step.
+**Online at [latentzip.vercel.app](https://latentzip.vercel.app/).** Compare LatentZip with JPEG and WebP at the same file size, zoom in to single pixels, and follow a photo through the codec step by step, in 3-D.
+
+To run it with your own photos:
 
 ```bash
 pip install -e ".[demo]"
@@ -123,7 +125,7 @@ Or in Docker, on the CPU:
 docker build -t latentzip . && docker run --rm -p 7860:7860 latentzip
 ```
 
-`python demo/build_gallery.py` writes a version that needs no server. The [demo page of the wiki](https://dhruvkshah75.github.io/LatentZip/web-demo/) covers hosting it on Hugging Face Spaces.
+`python demo/build_gallery.py` writes a version that needs no server. The [demo page of the wiki](https://latentzip.vercel.app/wiki/web-demo/) covers hosting it on Hugging Face Spaces.
 
 ## Reproduce the numbers
 
@@ -149,7 +151,7 @@ python scripts/make_crops.py data/DIV2K_train_HR data/crops
 python scripts/train.py --model hyperprior --crops data/crops --lmbda 0.025 --steps 200000 --out runs/q4
 ```
 
-This takes about 8.5 hours on one NVIDIA T4. The [training page](https://dhruvkshah75.github.io/LatentZip/training/) covers resuming, fine-tuning another quality level and exporting the weights.
+This takes about 8.5 hours on one NVIDIA T4. The [training page](https://latentzip.vercel.app/wiki/training/) covers resuming, fine-tuning another quality level and exporting the weights.
 
 ## Project layout
 
