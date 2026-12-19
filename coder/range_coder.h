@@ -9,6 +9,7 @@
 // out and both are shifted left by 8 (byte-wise renormalisation). low is kept in 64 bits so a carry
 // out of the 32-bit window can still reach bytes already decided (cache + pending 0xFF bytes).
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
