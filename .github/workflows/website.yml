@@ -1,5 +1,7 @@
 # Publishes the website on Vercel, at https://latentzip.vercel.app: the demo at /, the wiki at /wiki/.
 # Runs on every push to main that changes the site, and by hand (Actions > Website > Run workflow).
+# Started by hand on another branch, it makes a preview instead: the run's summary has its address, and the
+# address of the site stays on main.
 #
 # Before the first run, add a Vercel access token as the repository secret VERCEL_TOKEN: make one at
 # https://vercel.com/account/settings/tokens (scope: dhruvkshah75's projects), then add it in this repository's
@@ -58,4 +60,7 @@ jobs:
       - name: Deploy to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: npx --yes vercel@latest deploy public --prod --yes --archive=tgz --token "$VERCEL_TOKEN"
+          TARGET: ${{ github.ref == 'refs/heads/main' && '--prod' || '' }}  # without --prod, Vercel makes a preview
+        run: |
+          url=$(npx --yes vercel@latest deploy public $TARGET --yes --archive=tgz --token "$VERCEL_TOKEN")
+          echo "Deployed to $url" | tee -a "$GITHUB_STEP_SUMMARY"
